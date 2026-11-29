@@ -30,6 +30,57 @@ Python 3.13.18, PySide6 6.12.0, Nuitka 4.4, whisper.cpp v1.9.6. Windows is not m
 - The CUDA package is large because of the cuBLAS libraries it redistributes.
 - After the server stops, no process is left and the GPU memory returns to its idle value.
 
+## Phase 1 spike: how `whisper-server` behaves on lecture-like audio
+
+Same machine, whisper.cpp v1.9.6, 2026-11-29. Test audio: 7 minutes made from a public-domain
+LibriVox reading (*Alice's Adventures in Wonderland*, chapter 1): 2 min of speech, 1 min of digital
+silence, 1 min of room noise, 1 min of speech at -30 dB, 2 min of speech. Sent as 14 fixed 30 s
+chunks, language `en`, temperature 0, model `small` unless noted.
+
+### The engine's own signals do not detect hallucinations
+- `no_speech_prob` is `0.0` for almost every segment, including silence. The only non-zero
+  values appeared with `tiny.en` (0.57 on real speech, 0.95 on `[BLANK_AUDIO]`).
+- `avg_logprob` of hallucinated segments is as high as that of real speech (-0.06 to -0.44).
+- Silence and noise come out as bracketed tags (`[BLANK_AUDIO]`, `[BREAKING]`, `[END]`,
+  `[no audio]`) or as phrases such as "Thank you for watching."
+- A rule like `no_speech_prob > 0.6 and avg_logprob < -1.0` would have caught none of them.
+
+### VAD removes the problem at its source
+With `--vad-model ggml-silero-v5.1.2.bin` and `vad=true` on each request:
+- Silence and noise produce no segments at all, and the -30 dB speech is kept in full.
+- Segment times stay on the original timeline (mean difference 0.08 s, at most 0.84 s, against
+  the run without VAD) and the last segment ends at 419.95 s of a 420 s file.
+- It is also faster (RTF 0.017 against 0.024), because silence is not decoded.
+
+### The `prompt` can lock the model into a loop
+Feeding the previous text back as `prompt`, with the tags and phrases above counted as text
+(without VAD), the model got stuck on `[END]` for four chunks and lost 2.5 minutes of real speech
+(2999 characters in the speech part against 4003 without a prompt). With VAD on, or with junk
+removed from the prompt, nothing is lost (4181 against 4158 characters). The prompt must only
+carry text that passed the filters.
+
+### Speed (real-time factor = seconds of inference per second of audio; lower is faster)
+
+| Model | Device | RTF (VAD on) |
+|---|---|---|
+| tiny.en | CPU (16 cores) | 0.025 |
+| tiny.en | RTX 3060, Vulkan | 0.011 (VAD off) |
+| small | RTX 3060, Vulkan | 0.017 |
+| small | Intel UHD, Vulkan | 0.124 |
+| small | CPU (16 cores) | 0.134 |
+
+- The integrated GPU is no faster than the CPU: `auto` should only use a discrete GPU.
+- Loading a model already in the page cache takes 0.3 to 0.5 s.
+- Larger models (`medium`, `large-v3-turbo`) are measured with the two-hour test.
+
+### Device list in the Vulkan server log
+```
+ggml_vulkan: Found 2 Vulkan devices:
+ggml_vulkan: 0 = Intel(R) UHD Graphics (TGL GT1) (Intel open-source Mesa driver) | uma: 1 | ...
+ggml_vulkan: 1 = NVIDIA GeForce RTX 3060 Laptop GPU (NVIDIA) | uma: 0 | ...
+```
+`uma: 1` marks the integrated GPU, and the number before `=` is what `-dev` takes.
+
 ## Not measured yet
 Windows; larger models; the peak during a long transcription; the window and the engine together.
 
