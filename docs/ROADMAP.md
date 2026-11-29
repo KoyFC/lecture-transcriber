@@ -6,7 +6,7 @@ only when the previous one is done.
 
 ## Principles
 - **Don't reinvent transcription.** whisper.cpp's `whisper-server` runs as a helper process
-  (CUDA, Vulkan and CPU) and the app talks to it over HTTP.
+  (Vulkan and CPU for now) and the app talks to it over HTTP.
 - **One repo, two packages.** `core` has no UI dependencies; `app` is the QML interface (PySide6, no webview).
 - **Lightweight.** The model is loaded only while transcribing, and the window is a separate process.
 - **No default model.** A first-run wizard picks quality, speed and language.
@@ -19,6 +19,9 @@ Done when the app starts the engine, sends it a test clip and gets text back.
 - [x] Download and verify models (size and SHA-256)
 - [ ] Build `whisper-server` with Vulkan and CPU for Windows and Linux in CI (CUDA and others later)
 - [x] Minimal QML prototype to measure real install size and RAM
+
+## Design
+Not tied to a phase.
 - [ ] Design the main screen and the colour system in Figma
 
 ## Phase 1 · Transcribe well
