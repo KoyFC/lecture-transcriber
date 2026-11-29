@@ -15,6 +15,7 @@ from PySide6.QtQuickControls2 import QQuickStyle
 from lecture_transcriber_app.core_client import CoreClient
 from lecture_transcriber_app.main import MAIN_QML
 from lecture_transcriber_app.models import RecordingsModel, RowsModel, TranscriptModel, clock
+from lecture_transcriber_app.recorder_controller import RecorderController
 
 META = {
     "id": "r1",
@@ -94,5 +95,6 @@ def test_the_window_loads_with_the_models(qt_app: QGuiApplication) -> None:
     context.setContextProperty("core", core)
     context.setContextProperty("recordings", RecordingsModel(core))
     context.setContextProperty("transcript", TranscriptModel(core))
+    context.setContextProperty("recorder", RecorderController(core))
     engine.load(QUrl.fromLocalFile(str(MAIN_QML)))
     assert engine.rootObjects()

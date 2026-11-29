@@ -1,0 +1,73 @@
+import os
+import sys
+import time
+from collections.abc import Callable
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+import pytest
+from PySide6.QtCore import QCoreApplication
+from PySide6.QtGui import QGuiApplication
+
+from lecture_transcriber_app.core_client import CoreClient
+from lecture_transcriber_app.recorder_controller import RecorderController
+
+SCRIPT = """
+import sys, json
+def send(message):
+    print(json.dumps(message), flush=True)
+def segment(recording, text):
+    return {'event': 'segment', 'id': recording, 'start': 0, 'end': 2, 'text': text, 'final': False}
+for line in sys.stdin:
+    r = json.loads(line)
+    if r['cmd'] == 'record.start' and r['args']['title'] == 'fail':
+        send({'id': r['id'], 'ok': False, 'error': 'no model'})
+    elif r['cmd'] == 'record.start':
+        send({'id': r['id'], 'ok': True, 'result': {'id': 'r1'}})
+        send({'event': 'engine', 'state': 'ready'})
+        send({'event': 'level', 'db': -30})
+        send(segment('r1', ' Hello'))
+        send(segment('other', 'No'))
+    elif r['cmd'] == 'record.stop':
+        send({'id': r['id'], 'ok': True, 'result': None})
+        send({'event': 'progress', 'id': 'r1', 'stage': 'final', 'done': 5, 'total': 10})
+"""
+
+
+@pytest.fixture(scope="module")
+def qt_app() -> QGuiApplication:
+    return QGuiApplication.instance() or QGuiApplication(sys.argv)  # type: ignore[return-value]
+
+
+def wait_until(condition: Callable[[], bool]) -> None:
+    deadline = time.monotonic() + 10
+    while not condition() and time.monotonic() < deadline:
+        QCoreApplication.processEvents()
+        time.sleep(0.01)
+    assert condition()
+
+
+def test_it_follows_a_recording_from_start_to_final_pass(qt_app: QGuiApplication) -> None:
+    core = CoreClient([sys.executable, "-c", SCRIPT])
+    recorder = RecorderController(core)
+    core.start()
+    recorder.start("Class")
+    wait_until(lambda: recorder.liveText == "Hello ")  # the other recording's text is ignored
+    assert recorder.recording
+    assert recorder.engineState == "ready"
+    assert recorder.level == pytest.approx(0.5)
+    recorder.stop()
+    wait_until(lambda: recorder.progress == pytest.approx(0.5))
+    assert not recorder.recording
+    assert recorder.level == 0.0
+    core.shutdown()
+
+
+def test_a_refused_start_shows_the_reason(qt_app: QGuiApplication) -> None:
+    core = CoreClient([sys.executable, "-c", SCRIPT])
+    recorder = RecorderController(core)
+    core.start()
+    recorder.start("fail")
+    wait_until(lambda: recorder.message == "no model")
+    assert not recorder.recording
+    core.shutdown()

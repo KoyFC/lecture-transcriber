@@ -20,6 +20,7 @@ def main() -> int:
 
     from lecture_transcriber_app.core_client import CoreClient
     from lecture_transcriber_app.models import RecordingsModel, TranscriptModel
+    from lecture_transcriber_app.recorder_controller import RecorderController
 
     QQuickStyle.setStyle("Basic")
     app = QGuiApplication(sys.argv)
@@ -30,6 +31,7 @@ def main() -> int:
     context.setContextProperty("core", core)
     context.setContextProperty("recordings", recordings)
     context.setContextProperty("transcript", TranscriptModel(core))
+    context.setContextProperty("recorder", RecorderController(core))
     engine.load(QUrl.fromLocalFile(str(MAIN_QML)))
     if not engine.rootObjects():
         return 1
