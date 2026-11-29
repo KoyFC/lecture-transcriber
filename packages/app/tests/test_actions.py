@@ -48,7 +48,9 @@ def test_export_sends_the_format_of_the_file_name(qt_app: QGuiApplication, tmp_p
     actions.exportTranscript("r1", QUrl.fromLocalFile(str(tmp_path / "notes.SRT")))
     wait_until(lambda: requests.exists() and requests.read_text().count("\n") == 2)
     sent = json.loads(requests.read_text().splitlines()[1])
-    assert sent["args"] == {"id": "r1", "format": "srt", "path": str(tmp_path / "notes.SRT")}
+    # Qt gives paths with forward slashes, also on Windows.
+    assert Path(sent["args"].pop("path")) == tmp_path / "notes.SRT"
+    assert sent["args"] == {"id": "r1", "format": "srt"}
     core.shutdown()
 
 
