@@ -17,5 +17,9 @@ class EngineCrashedError(EngineError):
     """whisper-server died while it was in use."""
 
 
+class EngineHungError(EngineError):
+    """whisper-server did not answer a transcription request in time."""
+
+
 class InferenceError(EngineError):
     """whisper-server answered a transcription request with an error."""

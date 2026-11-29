@@ -7,6 +7,7 @@ from pathlib import Path
 
 from lecture_transcriber_core import __version__
 from lecture_transcriber_core.download import DownloadError
+from lecture_transcriber_core.engine.client import InferenceOptions
 from lecture_transcriber_core.engine.errors import EngineError
 from lecture_transcriber_core.engine.locate import find_whisper_server
 from lecture_transcriber_core.engine.process import EngineProcess
@@ -36,7 +37,7 @@ def _transcribe(args: argparse.Namespace) -> None:
     model = ModelStore.default().ensure_installed(args.model, _progress)
     binary = find_whisper_server(args.variant)
     with EngineProcess([str(binary)], model) as engine:
-        print(engine.transcribe(args.audio, args.language).text)
+        print(engine.transcribe(args.audio, InferenceOptions(args.language)).text)
 
 
 def build_parser() -> argparse.ArgumentParser:
