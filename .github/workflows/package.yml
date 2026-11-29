@@ -57,10 +57,17 @@ jobs:
           uv run python - <<'PY'
           import pathlib
           import re
+          import sys
 
           import PySide6
+          from PySide6.QtGui import QImage
 
           icon = pathlib.Path(PySide6.__file__).parent / "scripts/deploy_lib/pyside_icon.jpg"
+          if sys.platform == "win32":  # Nuitka wants an .ico there and would need imageio for a .jpg
+              ico = pathlib.Path("pyside_icon.ico").resolve()
+              if not QImage(str(icon)).scaled(256, 256).save(str(ico)):
+                  raise SystemExit("could not convert the icon to .ico")
+              icon = ico
           main = pathlib.Path("packages/app/src/lecture_transcriber_app/main.py").resolve()
           spec = pathlib.Path("packages/app/pysidedeploy.spec")
           text = spec.read_text(encoding="utf-8")
