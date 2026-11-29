@@ -8,6 +8,8 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
+from av.error import FFmpegError
+
 from lecture_transcriber_core import __version__
 from lecture_transcriber_core.audio.capture import FileSource
 from lecture_transcriber_core.download import DownloadError
@@ -15,12 +17,21 @@ from lecture_transcriber_core.engine.client import InferenceOptions
 from lecture_transcriber_core.engine.errors import EngineError
 from lecture_transcriber_core.engine.locate import find_whisper_server
 from lecture_transcriber_core.engine.process import EngineProcess
+from lecture_transcriber_core.importer import import_audio
 from lecture_transcriber_core.models import VAD_MODEL, ModelStore, UnknownModelError
 from lecture_transcriber_core.recorder import LiveRecording, final_pass, open_microphone
-from lecture_transcriber_core.recordings import RecordingStore
+from lecture_transcriber_core.recordings import Recording, RecordingStore
 from lecture_transcriber_core.remote_file import VerificationError
 
-USER_ERRORS = (UnknownModelError, DownloadError, VerificationError, EngineError, OSError)
+USER_ERRORS = (
+    UnknownModelError,
+    DownloadError,
+    VerificationError,
+    EngineError,
+    OSError,
+    ValueError,
+    FFmpegError,
+)
 
 
 def _progress(done: int, total: int) -> None:
@@ -67,15 +78,30 @@ def _engine_factory(model_name: str, variant: str) -> Callable[[], EngineProcess
     return partial(EngineProcess, command, model, extra_args=["--vad-model", str(vad_model)])
 
 
+def _new_recording(args: argparse.Namespace, source: str) -> Recording:
+    recording = RecordingStore.default().create(args.title, source)
+    meta = recording.meta
+    meta.language, meta.model, meta.device = args.language, args.model, args.variant
+    recording.save_meta()
+    return recording
+
+
+def _print_transcript(recording: Recording) -> None:
+    print(file=sys.stderr)
+    print(" ".join(segment.text for segment in recording.segments()))
+
+
+def _import(args: argparse.Namespace) -> None:
+    make_engine = _engine_factory(args.model, args.variant)
+    recording = _new_recording(args, "import")
+    import_audio(args.file, recording, _print_event)
+    final_pass(recording, make_engine, args.language, _print_event)
+    _print_transcript(recording)
+
+
 def _record(args: argparse.Namespace) -> None:
     make_engine = _engine_factory(args.model, args.variant)
-    recording = RecordingStore.default().create(args.title, "mic")
-    recording.meta.language, recording.meta.model, recording.meta.device = (
-        args.language,
-        args.model,
-        args.variant,
-    )
-    recording.save_meta()
+    recording = _new_recording(args, "mic")
     if args.input:
         source = FileSource(args.input, args.speed)
     else:
@@ -86,8 +112,7 @@ def _record(args: argparse.Namespace) -> None:
         live.wait(args.seconds)
     live.stop(drain=args.input is not None)
     final_pass(recording, make_engine, args.language, _print_event)
-    print(file=sys.stderr)
-    print(" ".join(segment.text for segment in recording.segments()))
+    _print_transcript(recording)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -110,6 +135,14 @@ def build_parser() -> argparse.ArgumentParser:
     transcribe.add_argument("--variant", choices=["cpu", "vulkan", "cuda"], default="cpu")
     transcribe.add_argument("--language", default="auto", help='language code, or "auto"')
     transcribe.set_defaults(run=_transcribe)
+
+    import_ = commands.add_parser("import", help="transcribe an audio or video file")
+    import_.add_argument("file", type=Path)
+    import_.add_argument("--title", default="Imported recording")
+    import_.add_argument("--model", required=True, help="catalog model name, e.g. small")
+    import_.add_argument("--variant", choices=["cpu", "vulkan", "cuda"], default="cpu")
+    import_.add_argument("--language", default="auto", help='language code, or "auto"')
+    import_.set_defaults(run=_import)
 
     record = commands.add_parser("record", help="record from the microphone and transcribe")
     record.add_argument("--title", default="Recording")

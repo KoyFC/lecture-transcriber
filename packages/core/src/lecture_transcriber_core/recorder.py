@@ -16,6 +16,7 @@ import numpy as np
 
 from lecture_transcriber_core.audio import BLOCK_SAMPLES, SAMPLE_RATE, Samples
 from lecture_transcriber_core.audio.capture import AudioSource, MicSource
+from lecture_transcriber_core.audio.media import compress_to_opus
 from lecture_transcriber_core.audio.wav_writer import HEADER_SIZE, WavWriter
 from lecture_transcriber_core.engine.client import InferenceOptions, Segment
 from lecture_transcriber_core.engine.errors import EngineError
@@ -169,7 +170,8 @@ def final_pass(
 ) -> None:
     """Transcribe the whole recording again, more carefully than the live pass could.
 
-    On success the transcript is saved and the recording is "done"; if the engine cannot be
+    On success the transcript is saved, the recording is "done" and its audio is compressed to
+    Opus (the WAV stays if that fails); if the engine cannot be
     kept running the recording is marked "failed" (its audio is untouched) and the error is raised.
     """
     supervisor = EngineSupervisor(
@@ -196,3 +198,4 @@ def final_pass(
     recording.write_transcript(segments)
     meta.status, meta.error = "done", None
     recording.save_meta()
+    compress_to_opus(recording.wav_path, recording.opus_path)
