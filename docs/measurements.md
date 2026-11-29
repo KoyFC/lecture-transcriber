@@ -87,8 +87,28 @@ ggml_vulkan: 1 = NVIDIA GeForce RTX 3060 Laptop GPU (NVIDIA) | uma: 0 | ...
 ```
 `uma: 1` marks the integrated GPU, and the number before `=` is what `-dev` takes.
 
+### Packaged window with Controls, Dialogs and the core (Phase 1)
+Same build as above (Linux, Nuitka standalone), now with Qt Quick Controls (Basic style only),
+Templates, Dialogs, and the core with PyAV and NumPy, which the window starts as a daemon.
+
+| | Phase 0 prototype | Phase 1 window |
+|---|---|---|
+| Installed size | 155.6 MB, 197 files | 373.2 MB, 610 files |
+| Zip | 55.3 MB | 116.9 MB |
+| RAM, window plus idle daemon (USS) | not measured | 153.7 MB |
+
+- The growth is mostly the core: FFmpeg's libraries bundled with PyAV (`libavcodec`, `libx265`,
+  and others, about 100 MB) and NumPy with its OpenBLAS (about 40 MB). Qt Controls and Dialogs
+  add about 10 MB.
+- The compiled program starts the daemon with `--core-daemon` and it answers `setup.status`.
+  Nuitka needed `--include-package=av` (it missed `av._cyutil`) and
+  `--include-package-data=lecture_transcriber_core` for the model and engine catalogs.
+- The RAM was measured with `QT_QPA_PLATFORM=offscreen`, which uses the software renderer
+  (Phase 0 measured 82 MB for the idle window that way), so it is not comparable to the 169 MB of
+  the GPU renderer. It does not include the engine, which is loaded on demand.
+
 ## Not measured yet
-Windows; larger models; the peak during a long transcription; the window and the engine together.
+Windows; larger models; the peak during a long transcription; the window and the engine together; the window with the GPU renderer and Controls.
 
 ## Reproduce
 ```bash
