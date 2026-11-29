@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Lecture Transcriber
+Comment=Record and transcribe lectures on your computer
+Exec=main.bin
+Icon=lecture-transcriber
+Categories=AudioVideo;Audio;
+Terminal=false

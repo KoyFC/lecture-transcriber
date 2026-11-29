@@ -16,8 +16,13 @@ from typing import Self
 
 import httpx
 
-from lecture_transcriber_core.engine.client import Transcript, request_transcript
-from lecture_transcriber_core.engine.errors import EngineCrashedError, EngineStartError
+from lecture_transcriber_core.engine.client import InferenceOptions, Transcript, request_transcript
+from lecture_transcriber_core.engine.errors import (
+    EngineCrashedError,
+    EngineHungError,
+    EngineStartError,
+)
+from lecture_transcriber_core.engine.windows_job import kill_when_parent_exits
 
 _START_ATTEMPTS = 3  # another program may grab the chosen port before the server binds it
 _STOP_GRACE_S = 5.0
@@ -39,13 +44,21 @@ def _die_with_parent() -> None:
 class EngineProcess:
     """Starts whisper-server for one model and stops it again.
 
-    ``command`` is the executable invocation, e.g. ``["/path/whisper-server"]``.
+    ``command`` is the executable invocation, e.g. ``["/path/whisper-server"]``, and
+    ``extra_args`` are more server arguments (``-dev``, ``--vad-model``...).
     Use it as a context manager so the model is unloaded as soon as the work is done.
     """
 
-    def __init__(self, command: Sequence[str], model: Path, start_timeout_s: float = 120.0) -> None:
+    def __init__(
+        self,
+        command: Sequence[str],
+        model: Path,
+        start_timeout_s: float = 120.0,
+        extra_args: Sequence[str] = (),
+    ) -> None:
         self._command = command
         self._model = model
+        self._extra_args = extra_args
         self._start_timeout_s = start_timeout_s
         self._process: subprocess.Popen[bytes] | None = None
         self._log = tempfile.TemporaryFile()  # noqa: SIM115 - lives as long as the process
@@ -92,10 +105,21 @@ class EngineProcess:
             self._process.wait()
         self._process = None
 
-    def transcribe(self, audio: Path, language: str = "auto") -> Transcript:
-        """Transcribe ``audio``; raises ``EngineCrashedError`` if the server died meanwhile."""
+    def transcribe(
+        self,
+        audio: Path | bytes,
+        options: InferenceOptions = InferenceOptions(),  # noqa: B008 - frozen, safe to share
+        timeout_s: float | None = None,
+    ) -> Transcript:
+        """Transcribe ``audio`` (a file, or a WAV in memory).
+
+        Raises ``EngineHungError`` if the server does not answer within ``timeout_s`` and
+        ``EngineCrashedError`` if it died meanwhile.
+        """
         try:
-            return request_transcript(self.base_url, audio, language)
+            return request_transcript(self.base_url, audio, options, timeout_s)
+        except httpx.TimeoutException as exc:
+            raise EngineHungError(f"whisper-server did not answer in {timeout_s} s") from exc
         except httpx.TransportError as exc:
             exit_code = self._exit_code()
             if exit_code is None:
@@ -104,18 +128,25 @@ class EngineProcess:
                 f"whisper-server exited with code {exit_code}:\n{self._log_tail()}"
             ) from exc
 
+    def log_text(self) -> str:
+        """Return everything the server has printed so far."""
+        self._log.seek(0)
+        return self._log.read().decode(errors="replace")
+
     def _launch(self) -> None:
         self._port = _free_port()
         address = ["--host", "127.0.0.1", "--port", str(self._port)]
         self._log.seek(0)
         self._log.truncate()
         self._process = subprocess.Popen(
-            [*self._command, "-m", str(self._model), *address],
+            [*self._command, "-m", str(self._model), *address, *self._extra_args],
             stdout=self._log,
             stderr=subprocess.STDOUT,
             preexec_fn=_die_with_parent if sys.platform == "linux" else None,
             creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
         )
+        if sys.platform == "win32":
+            kill_when_parent_exits(self._process.pid)
         atexit.register(self.stop)
 
     def _wait_until_ready(self) -> None:

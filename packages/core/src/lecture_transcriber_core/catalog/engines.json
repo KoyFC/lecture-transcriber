@@ -1,0 +1,26 @@
+{
+  "tag": "v0.1.0",
+  "whisper": "v1.9.6",
+  "files": {
+    "linux-cpu": {
+      "url": "https://github.com/KoyFC/lecture-transcriber/releases/download/v0.1.0/whisper-server-v1.9.6-linux-cpu.tar.gz",
+      "size": 7365492,
+      "sha256": "aef03f43dc42768d96bf866470f731fc455cdbb662db06ecb60fc0ea4d994aca"
+    },
+    "linux-vulkan": {
+      "url": "https://github.com/KoyFC/lecture-transcriber/releases/download/v0.1.0/whisper-server-v1.9.6-linux-vulkan.tar.gz",
+      "size": 20669777,
+      "sha256": "e41606a36579c0d77a0d1435601b6af499cbe6e42643cd62e105c0a9571d50cd"
+    },
+    "windows-cpu": {
+      "url": "https://github.com/KoyFC/lecture-transcriber/releases/download/v0.1.0/whisper-server-v1.9.6-windows-cpu.zip",
+      "size": 3709519,
+      "sha256": "4a9d9b9f6beb77fdb59a04280e8717015f3ed8c4f0df22412192bf6c0bbf0af0"
+    },
+    "windows-vulkan": {
+      "url": "https://github.com/KoyFC/lecture-transcriber/releases/download/v0.1.0/whisper-server-v1.9.6-windows-vulkan.zip",
+      "size": 15958321,
+      "sha256": "d11875a19ef6757216e8e7d9a4fd73607859505dd18ca4626051af9d63d08ead"
+    }
+  }
+}

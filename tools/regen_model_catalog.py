@@ -6,6 +6,8 @@ from pathlib import Path
 
 REPO = "ggerganov/whisper.cpp"
 NAMES = ["tiny", "tiny.en", "base", "base.en", "small", "medium", "large-v3-turbo"]
+VAD_REPO = "ggml-org/whisper-vad"  # voice activity detection, used by every transcription
+VAD_NAME = "silero-v5.1.2"
 OUT = (
     Path(__file__).resolve().parents[1]
     / "packages/core/src/lecture_transcriber_core/catalog/models.json"
@@ -36,6 +38,21 @@ def main() -> None:
                 "sha256": entry["lfs"]["oid"],
             }
         )
+    vad_revision = fetch(f"https://huggingface.co/api/models/{VAD_REPO}")["sha"]  # type: ignore[index]
+    vad_filename = f"ggml-{VAD_NAME}.bin"
+    vad_files = {
+        f["path"]: f
+        for f in fetch(f"https://huggingface.co/api/models/{VAD_REPO}/tree/{vad_revision}")  # type: ignore[union-attr]
+    }
+    models.append(
+        {
+            "name": VAD_NAME,
+            "filename": vad_filename,
+            "url": f"https://huggingface.co/{VAD_REPO}/resolve/{vad_revision}/{vad_filename}",
+            "size": vad_files[vad_filename]["size"],
+            "sha256": vad_files[vad_filename]["lfs"]["oid"],
+        }
+    )
     OUT.write_text(
         json.dumps({"revision": revision, "models": models}, indent=2) + "\n", encoding="utf-8"
     )

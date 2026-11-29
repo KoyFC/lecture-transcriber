@@ -25,22 +25,23 @@ Not tied to a phase.
 - [ ] Design the main screen and the colour system in Figma
 
 ## Phase 1 · Transcribe well
-Done when a 2-hour lecture comes out as a reliable transcript, with no crashes and no lost audio.
-- [ ] Record from the microphone (system audio comes later)
-- [ ] Live transcription in chunks, passing context between them
-- [ ] A second, polishing pass over the whole recording when it ends
-- [ ] Import audio and video files (video via ffmpeg) and run the same final pass
-- [ ] Filter hallucinations and repetitions typical of silences
-- [ ] Storage: one folder per recording plus a rebuildable SQLite index
-- [ ] Recording list and transcript view
-- [ ] Export to plain text, Markdown and SRT
-- [ ] First-run wizard: quality versus speed and language, then download the matching model
-- [ ] Minimal settings: microphone, language, model and device (auto, GPU or CPU)
-- [ ] Windows and Linux builds
+Done when a 2-hour lecture comes out as a reliable transcript, with no crashes and no lost audio. The two-hour synthetic run still fails three of its checks: #4.
+- [x] Record from the microphone (system audio comes later)
+- [x] Live transcription in chunks, passing context between them
+- [x] A second, polishing pass over the whole recording when it ends
+- [x] Import audio and video files (video via ffmpeg) and run the same final pass
+- [x] Filter hallucinations and repetitions typical of silences
+- [x] Storage: one folder per recording (the SQLite index moved to phase 2, where search needs it)
+- [x] Recording list and transcript view
+- [x] Export to plain text, Markdown and SRT
+- [x] First-run wizard: quality versus speed and language, then download the matching model
+- [x] Minimal settings: microphone, language, model and device (auto, GPU or CPU)
+- [ ] Windows and Linux builds (the Package workflow is written but has not run, and Windows Smart App Control blocks unsigned programs: #6)
 
 ## Phase 2 · Subjects
 - [ ] Create subjects and assign recordings by hand
 - [ ] A colour per subject (black by default, can be turned off)
+- [ ] A rebuildable SQLite index of the recordings
 - [ ] Full-text search across transcripts
 
 ## Phase 3 · Who is speaking

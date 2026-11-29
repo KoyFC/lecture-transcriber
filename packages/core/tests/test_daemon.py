@@ -1,0 +1,183 @@
+import json
+import os
+import subprocess
+import sys
+import time
+import wave
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pytest
+
+from lecture_transcriber_core.audio import SAMPLE_RATE
+from lecture_transcriber_core.audio.capture import FileSource
+from lecture_transcriber_core.daemon import Daemon
+from lecture_transcriber_core.download import Downloader
+from lecture_transcriber_core.models import VAD_MODEL, ModelSpec, ModelStore
+from lecture_transcriber_core.paths import DATA_DIR_ENV
+from lecture_transcriber_core.recordings import Recording, RecordingStore
+from lecture_transcriber_core.remote_file import RemoteFile, sha256_of
+
+FAKE_SERVER = [sys.executable, str(Path(__file__).with_name("fake_whisper_server.py"))]
+
+
+def _spec(folder: Path, name: str) -> ModelSpec:
+    path = folder / f"{name}.bin"
+    path.write_bytes(name.encode())
+    return ModelSpec(
+        name, path.name, RemoteFile("http://unused", path.stat().st_size, sha256_of(path))
+    )
+
+
+def _write_wav(path: Path, seconds: int) -> None:
+    samples = np.random.default_rng(0).integers(-8000, 8000, seconds * SAMPLE_RATE)
+    with wave.open(str(path), "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(SAMPLE_RATE)
+        wav.writeframes(samples.astype(np.int16).tobytes())
+
+
+@pytest.fixture
+def audio_file(tmp_path: Path) -> Path:
+    path = tmp_path / "input.wav"
+    _write_wav(path, 25)
+    return path
+
+
+class Harness:
+    def __init__(self, tmp_path: Path, audio_file: Path) -> None:
+        self.messages: list[dict[str, Any]] = []
+        folder = tmp_path / "models"
+        folder.mkdir()
+        specs = {name: _spec(folder, name) for name in ("small", VAD_MODEL)}
+        self.daemon = Daemon(
+            self.messages.append,
+            RecordingStore(tmp_path / "recordings"),
+            ModelStore(folder, specs, Downloader()),
+            command_for=lambda variant: [*FAKE_SERVER, f"--build-{variant}"],
+            open_source=lambda _recording, _device: FileSource(audio_file, speed=1000),
+        )
+
+    def call(self, cmd: str, **args: Any) -> dict[str, Any]:
+        self.daemon.handle({"id": 1, "cmd": cmd, "args": args})
+        return self.wait_for(lambda m: m.get("id") == 1)
+
+    def wait_for(self, matches: Any, timeout_s: float = 30) -> dict[str, Any]:
+        deadline = time.monotonic() + timeout_s
+        while time.monotonic() < deadline:
+            for message in list(self.messages):
+                if matches(message):
+                    self.messages.remove(message)
+                    return message
+            time.sleep(0.02)
+        raise AssertionError(f"no matching message in {self.messages}")
+
+    def wait_for_status(self, status: str) -> None:
+        self.wait_for(lambda m: m.get("event") == "status" and m["status"] == status)
+
+
+@pytest.fixture
+def harness(tmp_path: Path, audio_file: Path, monkeypatch: pytest.MonkeyPatch) -> Harness:
+    monkeypatch.setenv(DATA_DIR_ENV, str(tmp_path / "data"))
+    return Harness(tmp_path, audio_file)
+
+
+def test_an_unknown_command_is_an_error_reply(harness: Harness) -> None:
+    reply = harness.call("nope")
+    assert reply["ok"] is False
+    assert "nope" in reply["error"]
+
+
+def test_settings_are_saved_and_bad_ones_rejected(harness: Harness) -> None:
+    reply = harness.call("settings.set", language="es", model="small")
+    assert reply["result"]["language"] == "es"
+    assert harness.call("settings.get")["result"]["model"] == "small"
+    assert harness.call("settings.set", device="tpu")["ok"] is False
+
+
+def test_setup_status_reports_what_is_installed(harness: Harness) -> None:
+    status = harness.call("setup.status")["result"]
+    assert status["engine_installed"] is True
+    assert status["model_installed"] is False  # no model chosen yet
+    harness.call("settings.set", model="small")
+    assert harness.call("setup.status")["result"]["model_installed"] is True
+
+
+def test_models_list_hides_the_voice_activity_model(harness: Harness) -> None:
+    names = [model["name"] for model in harness.call("models.list")["result"]]
+    assert names == ["small"]
+
+
+def test_recording_needs_a_chosen_model(harness: Harness) -> None:
+    reply = harness.call("record.start")
+    assert reply["ok"] is False
+    assert "model" in reply["error"]
+
+
+def test_record_then_stop_leaves_a_finished_transcript(harness: Harness) -> None:
+    harness.call("settings.set", model="small", language="en", device="cpu")
+    recording_id = harness.call("record.start", title="Class")["result"]["id"]
+    assert harness.call("record.start")["ok"] is False  # one at a time
+    harness.wait_for(lambda m: m.get("event") == "segment")
+    assert harness.call("record.stop")["ok"] is True
+    harness.wait_for_status("done")
+    result = harness.call("recording.get", id=recording_id)["result"]
+    assert result["meta"]["status"] == "done"
+    assert result["meta"]["title"] == "Class"
+    assert result["segments"]
+    listed = harness.call("recordings.list")["result"]
+    assert [entry["id"] for entry in listed] == [recording_id]
+
+
+def test_export_writes_the_transcript(harness: Harness, tmp_path: Path) -> None:
+    harness.call("settings.set", model="small", language="en", device="cpu")
+    recording_id = harness.call("record.start")["result"]["id"]
+    harness.wait_for(lambda m: m.get("event") == "segment")
+    harness.call("record.stop")
+    harness.wait_for_status("done")
+    target = tmp_path / "out.srt"
+    assert harness.call("export", id=recording_id, format="srt", path=str(target))["ok"] is True
+    assert "-->" in target.read_text(encoding="utf-8")
+
+
+def test_import_transcribes_a_file(harness: Harness, audio_file: Path) -> None:
+    harness.call("settings.set", model="small", language="en", device="cpu")
+    recording_id = harness.call("import", path=str(audio_file))["result"]["id"]
+    harness.wait_for_status("done")
+    meta = harness.call("recording.get", id=recording_id)["result"]["meta"]
+    assert meta["source"] == "import"
+    assert meta["status"] == "done"
+
+
+def test_importing_a_missing_file_fails(harness: Harness, tmp_path: Path) -> None:
+    harness.call("settings.set", model="small")
+    assert harness.call("import", path=str(tmp_path / "missing.wav"))["ok"] is False
+
+
+def test_shutdown_saves_the_recording_in_progress(harness: Harness) -> None:
+    harness.call("settings.set", model="small", language="en", device="cpu")
+    recording_id = harness.call("record.start")["result"]["id"]
+    harness.wait_for(lambda m: m.get("event") == "segment")
+    harness.daemon.shutdown()
+    recording = harness.daemon._recordings.get(recording_id)  # pyright: ignore[reportPrivateUsage]
+    assert isinstance(recording, Recording)
+    assert recording.wav_path.stat().st_size > 44
+
+
+def test_the_process_answers_over_standard_streams(tmp_path: Path) -> None:
+    env = {**os.environ, DATA_DIR_ENV: str(tmp_path)}
+    process = subprocess.run(
+        [sys.executable, "-m", "lecture_transcriber_core.daemon"],
+        input='{"id": 3, "cmd": "settings.get", "args": {}}\nnot json\n',
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=60,
+        check=True,
+    )
+    lines = [json.loads(line) for line in process.stdout.splitlines()]
+    assert lines[0]["id"] == 3
+    assert lines[0]["ok"] is True
+    assert lines[1]["event"] == "error"

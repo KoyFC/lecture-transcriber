@@ -26,14 +26,14 @@ uv run lint-imports
 uv run pytest
 ```
 
-Try the engine from the command line. Until engine releases are published, build or download a
-`whisper-server` yourself and point `LECTURE_TRANSCRIBER_WHISPER_SERVER` at it
-(`python tools/build_engine.py <cpu|vulkan> <whisper.cpp dir> <out dir>` builds one).
+Try it from the command line. The engine and the models are downloaded the first time they are
+needed (or set `LECTURE_TRANSCRIBER_WHISPER_SERVER` to use your own `whisper-server`;
+`python tools/build_engine.py <cpu|vulkan> <whisper.cpp dir> <out dir>` builds one).
 
 ```bash
-uv run lecture-transcriber-core models download tiny.en
-LECTURE_TRANSCRIBER_WHISPER_SERVER=/path/to/whisper-server \
-  uv run lecture-transcriber-core transcribe packages/core/tests/data/jfk.wav --model tiny.en
+uv run lecture-transcriber-core import lecture.mp3 --model small --language en
+uv run lecture-transcriber-core record --model small --seconds 60
+uv run lecture-transcriber-core export <id> --format srt
 ```
 
 ## License

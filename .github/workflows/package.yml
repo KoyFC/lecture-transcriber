@@ -1,0 +1,112 @@
+name: Package
+
+# Builds the installers: an Inno Setup installer for Windows and an AppImage for Linux. The
+# engine and the models are not inside them; the first-run wizard downloads them.
+# Run by hand: Actions > Package > Run workflow. Enter a version such as 0.2.0 to also attach
+# the installers to the release v0.2.0, which must already exist (the Engine Binaries workflow
+# drafts it). Leave it empty to only build, and download the installers from the run.
+run-name: ${{ inputs.version && format('Package {0}', inputs.version) || 'Package' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to attach to its release, e.g. 0.2.0 (empty: only build)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: ${{ matrix.os_name }}
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: write  # to attach the installers to a release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os_name: linux, runner: ubuntu-22.04 }
+          - { os_name: windows, runner: windows-2022 }
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check the version
+        shell: bash
+        run: |
+          [[ -z "$VERSION" || "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Invalid version: $VERSION (use X.Y.Z)" >&2; exit 1; }
+          echo "APP_VERSION=${VERSION:-0.0.0}" >> "$GITHUB_ENV"
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install Linux build tools
+        if: matrix.os_name == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y patchelf libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3 libportaudio2
+
+      - run: uv sync --locked
+
+      - name: Point the deploy file at this checkout
+        shell: bash
+        run: |
+          icon="$(uv run python -c 'import PySide6, pathlib; print(pathlib.Path(PySide6.__file__).parent / "scripts/deploy_lib/pyside_icon.jpg")')"
+          sed -i "s|^input_file = .*|input_file = $PWD/packages/app/src/lecture_transcriber_app/main.py|; s|^icon = .*|icon = $icon|" packages/app/pysidedeploy.spec
+
+      - name: Compile the program
+        shell: bash
+        working-directory: packages/app/src/lecture_transcriber_app
+        run: uv run pyside6-deploy -c ../../pysidedeploy.spec --no-install --no-warn -f
+
+      - name: Smoke test the daemon
+        shell: bash
+        run: |
+          dist="packages/app/dist/Lecture Transcriber.dist"
+          exe="$dist/main.bin"
+          [ "${{ matrix.os_name }}" = windows ] && exe="$dist/main.exe"
+          echo '{"id":1,"cmd":"setup.status","args":{}}' | LECTURE_TRANSCRIBER_DATA_DIR="$RUNNER_TEMP/data" "$exe" --core-daemon | tee reply.json
+          grep -q '"ok": true' reply.json
+
+      - name: Build the AppImage
+        if: matrix.os_name == 'linux'
+        run: |
+          app=AppDir/usr/lib/lecture-transcriber
+          mkdir -p "$app"
+          cp -a "packages/app/dist/Lecture Transcriber.dist/." "$app"
+          cp /usr/lib/x86_64-linux-gnu/libportaudio.so.2 "$app"
+          cp packaging/linux/AppRun packaging/linux/lecture-transcriber.desktop AppDir/
+          QT_QPA_PLATFORM=offscreen uv run python -c "
+          from PySide6.QtGui import QGuiApplication, QImage
+          app = QGuiApplication([])
+          import PySide6, pathlib
+          jpg = pathlib.Path(PySide6.__file__).parent / 'scripts/deploy_lib/pyside_icon.jpg'
+          QImage(str(jpg)).scaled(256, 256).save('AppDir/lecture-transcriber.png')
+          "
+          curl -fsSL -o appimagetool "https://github.com/AppImage/appimagetool/releases/download/1.9.0/appimagetool-x86_64.AppImage"
+          chmod +x appimagetool
+          mkdir -p dist
+          ARCH=x86_64 ./appimagetool --appimage-extract-and-run AppDir "dist/lecture-transcriber-$APP_VERSION-linux-x86_64.AppImage"
+
+      - name: Build the Windows installer
+        if: matrix.os_name == 'windows'
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$env:APP_VERSION" packaging\windows\installer.iss
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.os_name }}-installer
+          path: dist/lecture-transcriber-*
+          if-no-files-found: error
+
+      - name: Attach to the release
+        if: inputs.version != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "v$VERSION" dist/lecture-transcriber-* --repo "$GITHUB_REPOSITORY"

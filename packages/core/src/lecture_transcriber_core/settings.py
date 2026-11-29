@@ -1,0 +1,39 @@
+"""The few settings the user can change, kept in one JSON file."""
+
+import json
+from dataclasses import asdict, dataclass, fields
+from typing import Any
+
+from lecture_transcriber_core.engine.launch import DEVICES
+from lecture_transcriber_core.files import write_json_atomically
+from lecture_transcriber_core.paths import data_dir
+
+
+@dataclass(slots=True)
+class Settings:
+    microphone: str | None = None  # None: the system default
+    language: str = "auto"
+    model: str | None = None  # None until the first-run wizard has picked one
+    device: str = "auto"  # one of DEVICES
+
+    def update(self, changes: dict[str, Any]) -> None:
+        """Apply ``changes``; raises ``ValueError`` for an unknown setting or a bad device."""
+        unknown = set(changes) - {f.name for f in fields(self)}
+        if unknown:
+            raise ValueError(f"unknown settings: {', '.join(sorted(unknown))}")
+        if changes.get("device", self.device) not in DEVICES:
+            raise ValueError(f"device must be one of {', '.join(DEVICES)}")
+        for name, value in changes.items():
+            setattr(self, name, value)
+
+    @classmethod
+    def load(cls) -> "Settings":
+        path = data_dir() / "settings.json"
+        settings = cls()
+        if path.exists():
+            settings.update(json.loads(path.read_text(encoding="utf-8")))
+        return settings
+
+    def save(self) -> None:
+        data_dir().mkdir(parents=True, exist_ok=True)
+        write_json_atomically(data_dir() / "settings.json", asdict(self))

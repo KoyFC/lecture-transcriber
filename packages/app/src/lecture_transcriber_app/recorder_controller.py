@@ -1,0 +1,91 @@
+"""What the window shows while it records: level, live text, engine state and progress."""
+
+from typing import Any
+
+from PySide6.QtCore import Property, QObject, Signal, Slot
+
+from lecture_transcriber_app.core_client import CoreClient
+
+_QUIET_DB = 60  # the level bar is empty at -60 dB and full at 0 dB
+
+
+class RecorderController(QObject):
+    changed = Signal()
+
+    def __init__(self, core: CoreClient) -> None:
+        super().__init__(core)
+        self._core = core
+        self._recording = False
+        self._recording_id = ""
+        self._level = 0.0
+        self._live_text = ""
+        self._engine_state = ""
+        self._progress = -1.0  # negative when no final pass is running
+        self._message = ""
+        core.eventReceived.connect(self._on_event)
+
+    @Property(bool, notify=changed)  # type: ignore[arg-type]
+    def recording(self) -> bool:
+        return self._recording
+
+    @Property(float, notify=changed)  # type: ignore[arg-type]
+    def level(self) -> float:
+        return self._level
+
+    @Property(str, notify=changed)  # type: ignore[arg-type]
+    def liveText(self) -> str:
+        return self._live_text
+
+    @Property(str, notify=changed)  # type: ignore[arg-type]
+    def engineState(self) -> str:
+        return self._engine_state
+
+    @Property(float, notify=changed)  # type: ignore[arg-type]
+    def progress(self) -> float:
+        return self._progress
+
+    @Property(str, notify=changed)  # type: ignore[arg-type]
+    def message(self) -> str:
+        return self._message
+
+    @Slot(str)
+    def start(self, title: str) -> None:
+        self._core.call("record.start", {"title": title}, self._on_started)
+
+    @Slot()
+    def stop(self) -> None:
+        self._core.call("record.stop", {}, self._on_stopped)
+
+    def _on_started(self, reply: dict[str, Any]) -> None:
+        if reply["ok"]:
+            self._recording_id = reply["result"]["id"]
+            self._recording, self._live_text, self._message = True, "", ""
+        else:
+            self._message = reply["error"]
+        self.changed.emit()
+
+    def _on_stopped(self, reply: dict[str, Any]) -> None:
+        self._recording, self._level = False, 0.0
+        self._message = "" if reply["ok"] else reply["error"]
+        self.changed.emit()
+
+    def _on_event(self, event: dict[str, Any]) -> None:
+        match event["event"]:
+            case "level" if self._recording:
+                self._level = min(1.0, max(0.0, 1 + event["db"] / _QUIET_DB))
+            case "segment" if event["id"] == self._recording_id and not event["final"]:
+                self._live_text += event["text"].strip() + " "
+            case "progress" if event["id"] == self._recording_id and event["stage"] == "final":
+                self._progress = event["done"] / max(event["total"], 1.0)
+            case "status" if event["id"] == self._recording_id and event["status"] in (
+                "done",
+                "failed",
+            ):
+                self._progress = -1.0
+            case "engine":
+                self._engine_state = event["state"]
+            case "error":
+                self._message = event["message"]
+            case _:
+                return
+        self.changed.emit()

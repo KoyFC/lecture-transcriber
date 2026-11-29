@@ -1,0 +1,50 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import QtQuick.Dialogs
+
+Page {
+    title: transcript.title
+
+    FileDialog {
+        id: exportDialog
+        title: "Export transcript"
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "txt"
+        nameFilters: ["Text (*.txt)", "Markdown (*.md)", "Subtitles (*.srt)"]
+        onAccepted: actions.exportTranscript(transcript.recordingId, selectedFile)
+    }
+
+    footer: ToolBar {
+        Button {
+            text: "Export"
+            onClicked: exportDialog.open()
+        }
+    }
+
+    ListView {
+        anchors.fill: parent
+        anchors.margins: 12
+        model: transcript
+        clip: true
+        spacing: 8
+
+        delegate: RowLayout {
+            width: ListView.view.width
+            spacing: 12
+            Label {
+                Layout.alignment: Qt.AlignTop
+                text: model.time
+                opacity: 0.6
+            }
+            TextEdit {
+                Layout.fillWidth: true
+                text: model.text
+                readOnly: true
+                selectByMouse: true
+                wrapMode: TextEdit.Wrap
+                color: palette.windowText
+            }
+        }
+    }
+}

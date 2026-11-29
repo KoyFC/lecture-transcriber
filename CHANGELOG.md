@@ -9,6 +9,26 @@ All notable changes to Lecture Transcriber are written here, newest version firs
 
 ## vX.Y.Z
 
+## v0.2.0 - 2026-11-29
+
+### Added
+- `lecture-transcriber-core record` records from the microphone (or plays a WAV as one with `--input`) and transcribes live in chunks cut at pauses, each one continuing from the text before it. When the recording ends a second, more careful pass transcribes all of it. Recordings are saved in one folder each in the user data folder; the audio is written to disk as it arrives, so a slow or crashed engine never loses audio, and the engine is restarted if it dies or hangs.
+- `lecture-transcriber-core import <file>` transcribes any audio or video file (decoded with PyAV, which bundles ffmpeg) with the same final pass. When a recording is done its audio is compressed to Opus at 32 kbps (about 28 MB for two hours) and the WAV is deleted only after the Opus file has been decoded and has the right length.
+- `lecture-transcriber-core engines install [--variant cpu|vulkan]` downloads the `whisper-server` build published in this repository's release (verified by size and SHA-256), and `record` and `import` do it by themselves when it is missing. Both take `--device auto|gpu|cpu`: `auto` uses a discrete GPU through Vulkan if there is one and the CPU otherwise (an integrated GPU measured no faster than the CPU), `gpu` insists on a GPU and fails if there is none.
+- On Windows the engine is put in a job object, so it dies with the program even if the program is killed.
+- `lecture-transcriber-core export <id> --format txt|md|srt` writes a recording's transcript as plain text, Markdown (title, date and a timestamp every five minutes) or SRT subtitles of at most two lines and seven seconds. Paragraphs break at pauses and, in long stretches of speech, at the end of a sentence.
+- Silences are skipped with the Silero voice activity detector (a small model in the catalog), and the tags and stock phrases Whisper writes for silence (`[BLANK_AUDIO]`, "Thank you for watching") are dropped. A measurement on lecture-like audio showed that the engine's own confidence values do not tell these apart from speech; see `docs/measurements.md`.
+- `python -m lecture_transcriber_core.daemon` serves the window: it reads one JSON request per line on standard input, answers on standard output and sends events (levels, segments, progress, status) as they happen. It records, imports, exports, installs the engine and models, and keeps the few settings (microphone, language, model, device). When its input closes it stops and saves the recording in progress.
+- The window lists the recordings (title, date, length, status) and opens one to read its transcript with a timestamp per segment and selectable text. It uses the Qt Quick Controls Basic style.
+- The window records: a Record/Stop button, a level meter, the live text as it is transcribed, the engine state, and the progress of the final pass.
+- The window imports an audio or video file with an Import button and exports the open transcript as txt, md or srt with an Export button (the file name's extension picks the format).
+- A settings page chooses the microphone, the language, the model (a model that is not installed is downloaded first, with progress) and the device (auto, GPU or CPU).
+- On first run (or when the engine or the chosen model is missing) a wizard asks for the language and whether speed, balance or accuracy matters more, suggests a model (`tiny`, `small` or `large-v3-turbo`; `tiny.en` for English), and downloads the engine and the model with progress. Accuracy is meant for computers with a dedicated GPU: larger models have not been measured on the CPU, and `small` already needs about 0.13 times real time on a 16-core one.
+- The Package workflow builds a Windows installer (Inno Setup, installs for the current user without administrator rights) and a Linux AppImage that carries PortAudio for the microphone. They do not include the engine or the models: the first-run wizard downloads them. It is run by hand from the Actions tab; with a version it attaches the installers to that release.
+
+### Changed
+- The window no longer runs the core command line: it starts the core daemon as a child process and talks to it, and closing the window makes the daemon save a recording in progress. The prototype's "Transcribe sample" button is gone; the window now only shows whether the core is ready.
+
 ## v0.1.0 - 2026-11-29
 
 ### Added

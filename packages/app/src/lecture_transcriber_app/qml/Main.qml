@@ -1,39 +1,51 @@
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Layouts
 
-Window {
-    width: 480
-    height: 320
+ApplicationWindow {
+    width: 720
+    height: 520
     visible: true
     title: "Lecture Transcriber"
 
-    ColumnLayout {
-        anchors.fill: parent
-        anchors.margins: 16
-        spacing: 12
-
-        Text {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            wrapMode: Text.Wrap
-            text: bridge.status
-        }
-
-        Rectangle {
-            Layout.preferredWidth: 180
-            Layout.preferredHeight: 40
-            radius: 8
-            color: "#222222"
-
-            Text {
-                anchors.centerIn: parent
-                color: "white"
-                text: "Transcribe sample"
+    header: ToolBar {
+        RowLayout {
+            anchors.fill: parent
+            ToolButton {
+                text: "Back"
+                visible: stack.depth > 1
+                onClicked: stack.pop()
             }
-            MouseArea {
-                anchors.fill: parent
-                onClicked: bridge.transcribeSample()
+            Label {
+                Layout.fillWidth: true
+                text: stack.currentItem ? stack.currentItem.title : ""
+                font.bold: true
+            }
+            ToolButton {
+                text: "Settings"
+                visible: stack.depth === 1
+                onClicked: stack.push("SettingsPage.qml")
             }
         }
     }
+
+    footer: Label {
+        padding: 6
+        text: actions.message || core.status
+        color: actions.message ? "firebrick" : palette.windowText
+        opacity: actions.message ? 1 : 0.6
+    }
+
+    StackView {
+        id: stack
+        anchors.fill: parent
+        initialItem: RecordingsPage {
+            onOpened: recordingId => {
+                transcript.open(recordingId)
+                stack.push("RecordingPage.qml")
+            }
+        }
+    }
+
+    SetupWizard {}
 }
