@@ -18,7 +18,7 @@ Done when the app starts the engine, sends it a test clip and gets text back.
 - [x] `whisper-server` as a helper process: start, stop, health check
 - [x] Download and verify models (size and SHA-256)
 - [ ] Build `whisper-server` with CUDA and Vulkan for Windows and Linux in CI
-- [ ] Minimal QML prototype to measure real install size and RAM
+- [x] Minimal QML prototype to measure real install size and RAM
 - [ ] Design the main screen and the colour system in Figma
 
 ## Phase 1 · Transcribe well
