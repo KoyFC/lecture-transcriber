@@ -6,7 +6,6 @@ afterwards), ``live.jsonl`` (what the live transcription produced, one chunk per
 """
 
 import json
-import os
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -14,21 +13,15 @@ from typing import Any
 
 from lecture_transcriber_core.audio.wav_writer import repair_wav
 from lecture_transcriber_core.engine.client import Segment
+from lecture_transcriber_core.files import write_json_atomically
 from lecture_transcriber_core.paths import recordings_dir
 
 META_FILE = "recording.json"
 _FORMAT_VERSION = 1
 
 
-def _write_json_atomically(path: Path, data: object) -> None:
-    """Write ``data`` so that readers see the old file or the new one, never half of it."""
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
-    os.replace(temporary, path)
-
-
 def _save_meta(folder: Path, meta: "RecordingMeta") -> None:
-    _write_json_atomically(folder / META_FILE, {"version": _FORMAT_VERSION, **asdict(meta)})
+    write_json_atomically(folder / META_FILE, {"version": _FORMAT_VERSION, **asdict(meta)})
 
 
 def _segment_to_json(segment: Segment) -> dict[str, Any]:
@@ -116,7 +109,7 @@ class Recording:
 
     def write_transcript(self, segments: list[Segment]) -> None:
         data = {"version": _FORMAT_VERSION, "segments": [_segment_to_json(s) for s in segments]}
-        _write_json_atomically(self._transcript_path, data)
+        write_json_atomically(self._transcript_path, data)
 
     def segments(self) -> list[Segment]:
         """Return the final transcript, or the live one if there is no final one yet."""

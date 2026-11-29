@@ -1,0 +1,284 @@
+"""The core daemon: serves the window over standard input and output.
+
+Each line is one JSON object. The window sends requests, ``{"id": 7, "cmd": "settings.get",
+"args": {}}``, and gets a reply, ``{"id": 7, "ok": true, "result": ...}`` or ``{"id": 7, "ok":
+false, "error": "..."}``. Events, ``{"event": "segment", ...}``, are sent at any time. When
+standard input closes (the window was closed or died) a recording in progress is stopped and
+saved, and the daemon exits.
+"""
+
+import argparse
+import json
+import sys
+import threading
+from collections.abc import Callable, Sequence
+from dataclasses import asdict
+from pathlib import Path
+from typing import Any
+
+from lecture_transcriber_core.audio.capture import AudioSource, FileSource, list_microphones
+from lecture_transcriber_core.engine.errors import EngineNotFoundError
+from lecture_transcriber_core.engine.launch import EngineLaunch, prepare_engine
+from lecture_transcriber_core.engine.locate import find_whisper_server
+from lecture_transcriber_core.engines import ensure_whisper_server
+from lecture_transcriber_core.export import render
+from lecture_transcriber_core.importer import import_audio
+from lecture_transcriber_core.models import VAD_MODEL, ModelStore
+from lecture_transcriber_core.recorder import LiveRecording, final_pass, open_microphone
+from lecture_transcriber_core.recordings import Recording, RecordingStore
+from lecture_transcriber_core.settings import Settings
+
+Emit = Callable[[dict[str, Any]], None]
+OpenSource = Callable[[Recording, str | None], AudioSource]
+
+_SLOW_COMMANDS = {"install"}  # answered from a thread so that other requests are not held up
+
+
+def _installed_command(variant: str) -> list[str]:
+    return [str(find_whisper_server(variant))]
+
+
+class Daemon:
+    """Handles the window's requests. ``emit`` sends a message to the window; it may be called
+    from any thread."""
+
+    def __init__(
+        self,
+        emit: Emit,
+        recordings: RecordingStore,
+        models: ModelStore,
+        command_for: Callable[[str], list[str]] = _installed_command,
+        open_source: OpenSource = lambda recording, device: open_microphone(recording, device),
+    ) -> None:
+        self._emit = emit
+        self._recordings = recordings
+        self._models = models
+        self._command_for = command_for
+        self._open_source = open_source
+        self._settings = Settings.load()
+        self._live: LiveRecording | None = None
+        self._live_launch: EngineLaunch | None = None
+        self._live_recording: Recording | None = None
+        self._one_pass_at_a_time = threading.Lock()  # each final pass loads the model
+
+    def handle(self, request: dict[str, Any]) -> None:
+        """Run one request and send its reply."""
+        command = str(request.get("cmd", ""))
+        handler = getattr(self, "_cmd_" + command.replace(".", "_"), None)
+
+        def run() -> None:
+            try:
+                if handler is None:
+                    raise ValueError(f"unknown command {command!r}")
+                result = handler(**request.get("args", {}))
+            except Exception as exc:
+                self._emit({"id": request.get("id"), "ok": False, "error": f"{exc}"})
+            else:
+                self._emit({"id": request.get("id"), "ok": True, "result": result})
+
+        if command in _SLOW_COMMANDS:
+            threading.Thread(target=run, daemon=True).start()
+        else:
+            run()
+
+    def shutdown(self) -> None:
+        """Stop and save the recording in progress; its final pass can be run later."""
+        if self._live is not None:
+            self._live.stop()
+            self._live = None
+
+    # --- setup and settings ---
+
+    def _engine_installed(self) -> bool:
+        try:
+            self._command_for("cpu")
+        except EngineNotFoundError:
+            return False
+        return True
+
+    def _installed(self, name: str | None) -> bool:
+        return name is not None and self._models.is_installed(self._models.spec(name))
+
+    def _cmd_setup_status(self) -> dict[str, Any]:
+        model_ready = self._installed(self._settings.model) and self._installed(VAD_MODEL)
+        return {
+            "engine_installed": self._engine_installed(),
+            "model_installed": model_ready,
+            "settings": asdict(self._settings),
+        }
+
+    def _cmd_settings_get(self) -> dict[str, Any]:
+        return asdict(self._settings)
+
+    def _cmd_settings_set(self, **changes: Any) -> dict[str, Any]:
+        self._settings.update(changes)
+        self._settings.save()
+        return asdict(self._settings)
+
+    def _cmd_devices_microphones(self) -> list[dict[str, Any]]:
+        return [asdict(microphone) for microphone in list_microphones()]
+
+    def _cmd_models_list(self) -> list[dict[str, Any]]:
+        return [
+            {"name": s.name, "size": s.remote.size, "installed": self._models.is_installed(s)}
+            for s in self._models.specs()
+            if s.name != VAD_MODEL
+        ]
+
+    def _cmd_install(self, model: str) -> None:
+        """Download the engine, the voice activity model and ``model``, reporting progress."""
+
+        def progress(item: str) -> Callable[[int, int], None]:
+            return lambda done, total: self._emit(
+                {
+                    "event": "progress",
+                    "stage": "install",
+                    "item": item,
+                    "done": done,
+                    "total": total,
+                }
+            )
+
+        for variant in ("cpu", "vulkan"):
+            ensure_whisper_server(variant, progress(f"engine-{variant}"))
+        self._models.ensure_installed(VAD_MODEL, progress("vad"))
+        self._models.ensure_installed(model, progress(model))
+
+    # --- recordings ---
+
+    def _cmd_recordings_list(self) -> list[dict[str, Any]]:
+        return [asdict(recording.meta) for recording in self._recordings.recordings()]
+
+    def _cmd_recording_get(self, id: str) -> dict[str, Any]:
+        recording = self._recordings.get(id)
+        segments = [asdict(segment) for segment in recording.segments()]
+        return {"meta": asdict(recording.meta), "segments": segments}
+
+    def _cmd_export(self, id: str, format: str, path: str) -> None:
+        Path(path).write_text(render(self._recordings.get(id), format), encoding="utf-8")
+
+    def _launch(self) -> EngineLaunch:
+        settings = self._settings
+        if settings.model is None:
+            raise ValueError("choose a model first")
+        for name in (settings.model, VAD_MODEL):
+            if not self._installed(name):
+                raise ValueError(f"model {name} is not installed")
+        model, vad = (
+            self._models.path_of(self._models.spec(n)) for n in (settings.model, VAD_MODEL)
+        )
+        return prepare_engine(settings.device, model, vad, self._command_for)
+
+    def _new_recording(self, title: str, source: str, launch: EngineLaunch) -> Recording:
+        recording = self._recordings.create(title, source)
+        meta = recording.meta
+        meta.language, meta.model, meta.device = (
+            self._settings.language,
+            self._settings.model or "",
+            launch.description,
+        )
+        recording.save_meta()
+        return recording
+
+    def _cmd_record_start(self, title: str = "Recording") -> dict[str, str]:
+        if self._live is not None:
+            raise ValueError("a recording is already in progress")
+        launch = self._launch()
+        recording = self._new_recording(title, "mic", launch)
+        source = self._open_source(recording, self._settings.microphone)
+        live = LiveRecording(source, recording, launch.make, self._settings.language, self._emit)
+        live.start()
+        self._live, self._live_launch, self._live_recording = live, launch, recording
+        return {"id": recording.meta.id}
+
+    def _cmd_record_stop(self) -> None:
+        live, launch, recording = self._live, self._live_launch, self._live_recording
+        if live is None or launch is None or recording is None:
+            raise ValueError("there is no recording in progress")
+        live.stop()
+        self._live = None
+        self._in_background(recording, launch, lambda: None)
+
+    def _cmd_import(self, path: str, title: str | None = None) -> dict[str, str]:
+        source = Path(path)
+        if not source.is_file():
+            raise FileNotFoundError(f"{path} does not exist")
+        launch = self._launch()
+        recording = self._new_recording(title or source.stem, "import", launch)
+        self._in_background(recording, launch, lambda: import_audio(source, recording, self._emit))
+        return {"id": recording.meta.id}
+
+    def _cmd_recording_retry(self, id: str) -> None:
+        recording = self._recordings.get(id)
+        if (
+            recording.meta.status not in ("transcribing", "failed")
+            or not recording.wav_path.exists()
+        ):
+            raise ValueError("this recording has nothing left to transcribe")
+        self._in_background(recording, self._launch(), lambda: None)
+
+    def _in_background(
+        self, recording: Recording, launch: EngineLaunch, prepare: Callable[[], None]
+    ) -> None:
+        """Run ``prepare`` and then the final pass on a thread, reporting the status."""
+
+        def work() -> None:
+            with self._one_pass_at_a_time:
+                meta = recording.meta
+                try:
+                    prepare()
+                    self._status(recording, "transcribing")
+                    final_pass(recording, launch.make, meta.language, self._emit)
+                except Exception as exc:
+                    meta.status, meta.error = "failed", str(exc)
+                    recording.save_meta()
+                    self._emit({"event": "error", "message": f"{meta.title}: {exc}"})
+                self._status(recording, meta.status)
+
+        self._status(recording, recording.meta.status)
+        threading.Thread(target=work, daemon=True).start()
+
+    def _status(self, recording: Recording, status: str) -> None:
+        self._emit({"event": "status", "id": recording.meta.id, "status": status})
+
+
+def _line_writer() -> Emit:
+    lock = threading.Lock()
+
+    def emit(message: dict[str, Any]) -> None:
+        with lock:
+            sys.stdout.write(json.dumps(message) + "\n")
+            sys.stdout.flush()
+
+    return emit
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="lecture-transcriber-daemon")
+    parser.add_argument(
+        "--input", type=Path, help="test hook: play this WAV instead of the microphone"
+    )
+    parser.add_argument("--speed", type=float, default=1.0, help="test hook: speed of --input")
+    args = parser.parse_args(argv)
+    sys.stdin.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
+    emit = _line_writer()
+
+    def open_source(recording: Recording, device: str | None) -> AudioSource:
+        if args.input:
+            return FileSource(args.input, args.speed)
+        return open_microphone(recording, device)
+
+    daemon = Daemon(emit, RecordingStore.default(), ModelStore.default(), open_source=open_source)
+    for line in sys.stdin:
+        try:
+            request = json.loads(line)
+        except json.JSONDecodeError:
+            emit({"event": "error", "message": "that line is not valid JSON"})
+            continue
+        daemon.handle(request)
+    daemon.shutdown()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

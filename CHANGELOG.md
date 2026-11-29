@@ -16,6 +16,7 @@ All notable changes to Lecture Transcriber are written here, newest version firs
 - On Windows the engine is put in a job object, so it dies with the program even if the program is killed.
 - `lecture-transcriber-core export <id> --format txt|md|srt` writes a recording's transcript as plain text, Markdown (title, date and a timestamp every five minutes) or SRT subtitles of at most two lines and seven seconds. Paragraphs break at pauses and, in long stretches of speech, at the end of a sentence.
 - Silences are skipped with the Silero voice activity detector (a small model in the catalog), and the tags and stock phrases Whisper writes for silence (`[BLANK_AUDIO]`, "Thank you for watching") are dropped. A measurement on lecture-like audio showed that the engine's own confidence values do not tell these apart from speech; see `docs/measurements.md`.
+- `python -m lecture_transcriber_core.daemon` serves the window: it reads one JSON request per line on standard input, answers on standard output and sends events (levels, segments, progress, status) as they happen. It records, imports, exports, installs the engine and models, and keeps the few settings (microphone, language, model, device). When its input closes it stops and saves the recording in progress.
 
 ## v0.1.0 - 2026-11-29
 
