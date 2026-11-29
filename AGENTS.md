@@ -15,6 +15,11 @@ for trivial tasks, use judgment.
   Title Case after the colon, lowercase prefix (`feat: Add Model Download`).
 - Short title that never wraps. A body only when it explains something the title does not.
 
+## Changelog
+Record user-visible changes in `CHANGELOG.md` under the topmost `## vX.Y.Z` heading
+(`Added`, `Changed`, `Fixed`, `Removed`), as part of the same change. That section becomes the
+body of the release.
+
 ## 1. Think Before Coding
 Don't assume. Don't hide confusion. Surface tradeoffs.
 - State assumptions explicitly. If uncertain, ask.
