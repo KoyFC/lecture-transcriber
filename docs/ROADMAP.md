@@ -17,7 +17,7 @@ Done when the app starts the engine, sends it a test clip and gets text back.
 - [x] uv workspace with `core` and `app`, Python 3.13
 - [x] `whisper-server` as a helper process: start, stop, health check
 - [x] Download and verify models (size and SHA-256)
-- [ ] Build `whisper-server` with CUDA and Vulkan for Windows and Linux in CI
+- [ ] Build `whisper-server` with Vulkan and CPU for Windows and Linux in CI (CUDA and others later)
 - [x] Minimal QML prototype to measure real install size and RAM
 - [ ] Design the main screen and the colour system in Figma
 
