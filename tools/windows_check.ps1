@@ -21,6 +21,7 @@ param(
 )
 
 $ErrorActionPreference = "Continue"
+$scriptStart = Get-Date
 $log = Join-Path (Get-Location) "windows-check.log"
 Start-Transcript -Path $log -Force | Out-Null
 
@@ -39,6 +40,10 @@ Step "Machine"
 Get-CimInstance Win32_Processor | Select-Object Name, NumberOfCores, NumberOfLogicalProcessors | Format-List
 Get-CimInstance Win32_VideoController | Select-Object Name, DriverVersion | Format-List
 git log --oneline -1 | Out-Host
+
+Step "Windows security (Smart App Control: 0 off, 1 on, 2 evaluation)"
+Get-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy -ErrorAction SilentlyContinue |
+    Select-Object VerifiedAndReputablePolicyState | Format-List
 
 Step "Install and tests"
 Run "uv sync --locked" | Out-Null
@@ -74,6 +79,11 @@ if ($SoakAudio) {
         -RedirectStandardError "soak-error.log" -WindowStyle Minimized
     Write-Host "Started. Results: soak.log and soak-out\memory.csv"
 }
+
+Step "Files blocked by Windows App Control during this run"
+Get-WinEvent -LogName "Microsoft-Windows-CodeIntegrity/Operational" -MaxEvents 200 -ErrorAction SilentlyContinue |
+    Where-Object { $_.Id -in 3033, 3034, 3077 -and $_.TimeCreated -gt $scriptStart } |
+    ForEach-Object { "$($_.TimeCreated) [$($_.Id)] $($_.Message -replace '\s+', ' ')" } | Out-Host
 
 Stop-Transcript | Out-Null
 Write-Host "`nDone. Send windows-check.log (and soak.log when the long run ends)."
