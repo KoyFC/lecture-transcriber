@@ -44,6 +44,7 @@ class InferenceOptions:
             "response_format": "verbose_json",
             "language": self.language,
             "no_language_probabilities": "true",  # skips a costly extra detection pass
+            "token_timestamps": "false",  # otherwise the server cuts segments in mid-word
         }
         if self.prompt:
             fields["prompt"] = self.prompt

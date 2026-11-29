@@ -55,6 +55,7 @@ def test_sends_the_inference_options_to_the_server(
         server.transcribe(audio, InferenceOptions("en"))
     first, second = [json.loads(line) for line in log.read_text().splitlines()]
     assert first["language"] == "es"
+    assert first["token_timestamps"] == "false"
     assert first["prompt"] == "previous words"
     assert (first["vad"], first["beam_size"], first["temperature_inc"]) == ("true", "5", "0.2")
     assert not {"prompt", "vad", "beam_size", "temperature_inc"} & second.keys()

@@ -59,6 +59,12 @@ Feeding the previous text back as `prompt`, with the tags and phrases above coun
 removed from the prompt, nothing is lost (4181 against 4158 characters). The prompt must only
 carry text that passed the filters.
 
+### Segments are cut in mid-word unless token timestamps are off
+Recording a Spanish news broadcast from the microphone showed segments such as `cre` / `emos`
+and `17 mes` / `as electorales`: with `verbose_json` the server turns on per-token timestamps, and
+those make it wrap every segment at about 60 characters. Sending `token_timestamps=false` removes
+the cuts and gives whole sentences (12 segments became 5 for the first 28 s).
+
 ### Speed (real-time factor = seconds of inference per second of audio; lower is faster)
 
 | Model | Device | RTF (VAD on) |
