@@ -20,50 +20,57 @@ param(
     [double]$SoakSpeed = 2
 )
 
-$ErrorActionPreference = "Stop"
+$ErrorActionPreference = "Continue"
 $log = Join-Path (Get-Location) "windows-check.log"
 Start-Transcript -Path $log -Force | Out-Null
 
 function Step($title) { Write-Host "`n=== $title ===" }
-# Run through python -m: Windows App Control blocks the unsigned launchers (pytest.exe and the
-# like) that uv puts in .venv\Scripts.
-function Core { uv run python -m lecture_transcriber_core.cli @args; if ($LASTEXITCODE -ne 0) { throw "failed: $args" } }
+# Commands go through cmd so that their error output ends up in the log, and through
+# python -m because Windows App Control blocks the unsigned launchers (pytest.exe and the like)
+# that uv puts in .venv\Scripts.
+function Run([string]$command) {
+    cmd /c "$command 2>&1" | Out-Host
+    if ($LASTEXITCODE -ne 0) { Write-Host "FAILED (exit code $LASTEXITCODE): $command" }
+    return $LASTEXITCODE
+}
+function Core([string]$arguments) { return Run "uv run python -m lecture_transcriber_core.cli $arguments" }
 
 Step "Machine"
 Get-CimInstance Win32_Processor | Select-Object Name, NumberOfCores, NumberOfLogicalProcessors | Format-List
 Get-CimInstance Win32_VideoController | Select-Object Name, DriverVersion | Format-List
-git log --oneline -1
+git log --oneline -1 | Out-Host
 
 Step "Install and tests"
-uv sync --locked
-uv run python -m pytest -q
-if ($LASTEXITCODE -ne 0) { Write-Host "Some tests failed; going on." }
+Run "uv sync --locked" | Out-Null
+Run "uv run python -m pytest -q --tb=short -rf" | Out-Null
 
 Step "Engine and models (CPU)"
-Core engines install --variant cpu
-Core models download $Model
-Core models download silero-v5.1.2
+Core "engines install --variant cpu" | Out-Null
+Core "models download $Model" | Out-Null
+Core "models download silero-v5.1.2" | Out-Null
 
 Step "Microphone test ($Seconds s)"
 Write-Host "Recording now: play speech near the microphone."
 $started = Get-Date
-Core record --title "Windows check" --model $Model --device cpu --language $Language --seconds $Seconds
+$recorded = Core "record --title WindowsCheck --model $Model --device cpu --language $Language --seconds $Seconds"
 Write-Host ("Record plus final pass took {0:N0} s" -f ((Get-Date) - $started).TotalSeconds)
-$recordings = uv run python -c "from lecture_transcriber_core.paths import recordings_dir; print(recordings_dir())"
-$folder = Get-ChildItem $recordings | Sort-Object Name | Select-Object -Last 1
-Write-Host "Recording folder: $($folder.FullName)"
-Get-ChildItem $folder.FullName | Select-Object Name, Length | Format-Table
-Get-Content (Join-Path $folder.FullName "recording.json")
-Core export $folder.Name --format txt
+if ($recorded -eq 0) {
+    $recordings = uv run python -c "from lecture_transcriber_core.paths import recordings_dir; print(recordings_dir())"
+    $folder = Get-ChildItem $recordings | Sort-Object Name | Select-Object -Last 1
+    Write-Host "Recording folder: $($folder.FullName)"
+    Get-ChildItem $folder.FullName | Select-Object Name, Length | Format-Table
+    Get-Content (Join-Path $folder.FullName "recording.json")
+    Core "export $($folder.Name) --format txt" | Out-Null
+}
 
 if ($SoakAudio) {
     Step "Starting the synthetic long run in the background"
     $out = Join-Path (Get-Location) "soak-out"
-    $args = @("run", "python", "tools/soak.py", $SoakAudio, "--out", $out, "--model", $Model,
+    $soakArgs = @("run", "python", "tools/soak.py", $SoakAudio, "--out", $out, "--model", $Model,
         "--language", "en", "--device", "cpu", "--speed", $SoakSpeed,
         "--kill-engine-at", "30,75", "--hang-engine-at", "50")
-    if ($Silent) { $args += @("--silent", $Silent) }
-    Start-Process uv -ArgumentList $args -RedirectStandardOutput "soak.log" `
+    if ($Silent) { $soakArgs += @("--silent", $Silent) }
+    Start-Process uv -ArgumentList $soakArgs -RedirectStandardOutput "soak.log" `
         -RedirectStandardError "soak-error.log" -WindowStyle Minimized
     Write-Host "Started. Results: soak.log and soak-out\memory.csv"
 }
