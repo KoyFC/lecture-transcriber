@@ -54,8 +54,20 @@ jobs:
       - name: Point the deploy file at this checkout
         shell: bash
         run: |
-          icon="$(uv run python -c 'import PySide6, pathlib; print(pathlib.Path(PySide6.__file__).parent / "scripts/deploy_lib/pyside_icon.jpg")')"
-          sed -i "s|^input_file = .*|input_file = $PWD/packages/app/src/lecture_transcriber_app/main.py|; s|^icon = .*|icon = $icon|" packages/app/pysidedeploy.spec
+          uv run python - <<'PY'
+          import pathlib
+          import re
+
+          import PySide6
+
+          icon = pathlib.Path(PySide6.__file__).parent / "scripts/deploy_lib/pyside_icon.jpg"
+          main = pathlib.Path("packages/app/src/lecture_transcriber_app/main.py").resolve()
+          spec = pathlib.Path("packages/app/pysidedeploy.spec")
+          text = spec.read_text(encoding="utf-8")
+          text = re.sub(r"(?m)^input_file = .*$", f"input_file = {main.as_posix()}", text)
+          text = re.sub(r"(?m)^icon = .*$", f"icon = {icon.as_posix()}", text)
+          spec.write_text(text, encoding="utf-8")
+          PY
 
       - name: Compile the program
         shell: bash
