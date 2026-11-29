@@ -1,0 +1,171 @@
+name: Engine Binaries
+
+# Builds whisper-server (whisper.cpp pinned in engine/WHISPER_CPP_VERSION) for Windows and Linux
+# with CPU, Vulkan and CUDA backends.
+# - A push to main that touches the engine files only builds and keeps the results as artifacts.
+# - Publishing is manual: Actions > Engine Binaries > Run workflow (branch main) and enter a
+#   version such as 1.0.0. Leave it empty to only build, without publishing (test run).
+run-name: ${{ inputs.version && format('Engine {0}', inputs.version) || 'Engine Binaries' }}
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "engine/**"
+      - ".github/workflows/engine.yml"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to publish, e.g. 1.0.0 (empty: only build, no release)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  VULKAN_SDK_VERSION: "1.4.363.1"
+  CUDA_VERSION: "12.8.0"
+
+jobs:
+  prepare:
+    runs-on: ubuntu-22.04
+    outputs:
+      tag: ${{ steps.ref.outputs.tag }}
+      version: ${{ steps.ref.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Validate the requested version
+        id: ref
+        env:
+          REQUESTED_VERSION: ${{ inputs.version }}
+        run: |
+          tag=""
+          version=""
+          if [[ -n "$REQUESTED_VERSION" ]]; then
+            version="${REQUESTED_VERSION#v}"
+            [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Invalid version: $REQUESTED_VERSION (use X.Y.Z)" >&2; exit 1; }
+            [[ "$GITHUB_REF" == refs/heads/main ]] || { echo "Versions are published from main" >&2; exit 1; }
+            tag="engine-v$version"
+            git fetch --tags --quiet
+            if git rev-parse --verify --quiet "refs/tags/$tag" >/dev/null; then echo "Tag $tag already exists" >&2; exit 1; fi
+          fi
+          printf 'tag=%s\nversion=%s\n' "$tag" "$version" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: prepare
+    name: ${{ matrix.os_name }}-${{ matrix.variant }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os_name: [linux, windows]
+        variant: [cpu, vulkan, cuda]
+        include:
+          - { os_name: linux, runner: ubuntu-22.04, ext: tar.gz }
+          - { os_name: windows, runner: windows-2022, ext: zip }
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Read pinned whisper.cpp version
+        shell: bash
+        run: |
+          source engine/WHISPER_CPP_VERSION
+          echo "WHISPER_TAG=$tag" >> "$GITHUB_ENV"
+          echo "WHISPER_COMMIT=$commit" >> "$GITHUB_ENV"
+
+      - name: Fetch whisper.cpp at the pinned commit
+        shell: bash
+        run: |
+          git init whisper.cpp
+          git -C whisper.cpp fetch --depth 1 https://github.com/ggml-org/whisper.cpp "$WHISPER_COMMIT"
+          git -C whisper.cpp checkout --detach FETCH_HEAD
+
+      - name: Install Linux build tools
+        if: matrix.os_name == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y ninja-build cmake
+
+      - name: Install Vulkan SDK (Linux)
+        if: matrix.os_name == 'linux' && matrix.variant == 'vulkan'
+        run: |
+          curl -fsSL -o vulkan.tar.xz "https://sdk.lunarg.com/sdk/download/${VULKAN_SDK_VERSION}/linux/vulkansdk-linux-x86_64-${VULKAN_SDK_VERSION}.tar.xz"
+          mkdir -p "$HOME/vulkan" && tar -xf vulkan.tar.xz -C "$HOME/vulkan"
+          sdk="$HOME/vulkan/${VULKAN_SDK_VERSION}/x86_64"
+          echo "VULKAN_SDK=$sdk" >> "$GITHUB_ENV"
+          echo "$sdk/bin" >> "$GITHUB_PATH"
+          echo "LD_LIBRARY_PATH=$sdk/lib" >> "$GITHUB_ENV"
+
+      - name: Install Vulkan SDK (Windows)
+        if: matrix.os_name == 'windows' && matrix.variant == 'vulkan'
+        shell: pwsh
+        run: |
+          Invoke-WebRequest "https://sdk.lunarg.com/sdk/download/$env:VULKAN_SDK_VERSION/windows/vulkansdk-windows-X64-$env:VULKAN_SDK_VERSION.exe" -OutFile vulkan.exe
+          .\vulkan.exe --accept-licenses --default-answer --confirm-command install
+          "VULKAN_SDK=C:\VulkanSDK\$env:VULKAN_SDK_VERSION" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "C:\VulkanSDK\$env:VULKAN_SDK_VERSION\Bin" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+
+      - name: Install CUDA Toolkit
+        if: matrix.variant == 'cuda'
+        uses: Jimver/cuda-toolkit@v0.2.36
+        with:
+          cuda: ${{ env.CUDA_VERSION }}
+          method: network
+          use-github-cache: false
+
+      - name: Build (Linux)
+        if: matrix.os_name == 'linux'
+        run: engine/build-linux.sh ${{ matrix.variant }} whisper.cpp dist/whisper-server
+
+      - name: Build (Windows)
+        if: matrix.os_name == 'windows'
+        shell: pwsh
+        run: engine/build-windows.ps1 -Variant ${{ matrix.variant }} -Source whisper.cpp -Out dist/whisper-server
+
+      - name: Smoke test
+        shell: bash
+        run: |
+          exe=dist/whisper-server/whisper-server
+          [ "${{ matrix.os_name }}" = windows ] && exe="$exe.exe"
+          "$exe" --help 2>&1 | head -5
+
+      - name: Package
+        shell: bash
+        run: |
+          name="whisper-server-${WHISPER_TAG}-${{ matrix.os_name }}-${{ matrix.variant }}.${{ matrix.ext }}"
+          cd dist/whisper-server
+          if [ "${{ matrix.ext }}" = zip ]; then
+            7z a -tzip "../$name" . > /dev/null
+          else
+            tar -czf "../$name" .
+          fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.os_name }}-${{ matrix.variant }}
+          path: dist/whisper-server-*.${{ matrix.ext }}
+          if-no-files-found: error
+
+  publish:
+    # Only when a version was requested; the tag is created by the release itself
+    if: needs.prepare.outputs.tag != ''
+    needs: [prepare, build]
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: assets
+          merge-multiple: true
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          (cd assets && sha256sum whisper-server-* > SHA256SUMS)
+          gh release create "$TAG" assets/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "Engine ${TAG#engine-v}" \
+            --notes "whisper-server builds for CPU, Vulkan and CUDA. See SHA256SUMS." \
+            --draft
