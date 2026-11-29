@@ -21,6 +21,11 @@ ApplicationWindow {
                 text: stack.currentItem ? stack.currentItem.title : ""
                 font.bold: true
             }
+            ToolButton {
+                text: "Settings"
+                visible: stack.depth === 1
+                onClicked: stack.push("SettingsPage.qml")
+            }
         }
     }
 

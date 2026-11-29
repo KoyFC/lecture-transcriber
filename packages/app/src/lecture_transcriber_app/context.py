@@ -6,6 +6,7 @@ from lecture_transcriber_app.actions import Actions
 from lecture_transcriber_app.core_client import CoreClient
 from lecture_transcriber_app.models import RecordingsModel, TranscriptModel
 from lecture_transcriber_app.recorder_controller import RecorderController
+from lecture_transcriber_app.settings_controller import SettingsController
 
 
 def context_objects(core: CoreClient) -> dict[str, QObject]:
@@ -16,4 +17,5 @@ def context_objects(core: CoreClient) -> dict[str, QObject]:
         "transcript": TranscriptModel(core),
         "actions": Actions(core),
         "recorder": RecorderController(core),
+        "settings": SettingsController(core),
     }

@@ -9,7 +9,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import pytest
 from PySide6.QtCore import QCoreApplication, QUrl
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtQml import QQmlApplicationEngine
+from PySide6.QtQml import QQmlApplicationEngine, QQmlComponent
 from PySide6.QtQuickControls2 import QQuickStyle
 
 from lecture_transcriber_app.context import context_objects
@@ -99,4 +99,21 @@ def test_the_window_loads_with_the_models(qt_app: QGuiApplication) -> None:
     engine.load(QUrl.fromLocalFile(str(MAIN_QML)))
     assert engine.rootObjects()
     QCoreApplication.processEvents()
+    assert warnings == []
+
+
+@pytest.mark.parametrize("page", ["RecordingsPage", "RecordingPage", "SettingsPage"])
+def test_every_page_loads_without_qml_warnings(qt_app: QGuiApplication, page: str) -> None:
+    QQuickStyle.setStyle("Basic")
+    core = CoreClient([sys.executable, "-c", SCRIPT])
+    objects = context_objects(core)
+    engine = QQmlApplicationEngine()
+    warnings: list[str] = []
+    engine.warnings.connect(lambda found: warnings.extend(w.toString() for w in found))
+    for name, value in objects.items():
+        engine.rootContext().setContextProperty(name, value)
+    component = QQmlComponent(engine, QUrl.fromLocalFile(str(MAIN_QML.with_name(f"{page}.qml"))))
+    item = component.create()
+    QCoreApplication.processEvents()
+    assert item is not None, component.errorString()
     assert warnings == []

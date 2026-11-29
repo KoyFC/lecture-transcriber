@@ -1,0 +1,104 @@
+import os
+import sys
+import time
+from collections.abc import Callable
+from typing import Any, cast
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+import pytest
+from PySide6.QtCore import QCoreApplication
+from PySide6.QtGui import QGuiApplication
+
+from lecture_transcriber_app.core_client import CoreClient
+from lecture_transcriber_app.settings_controller import SettingsController
+
+# A daemon with one microphone and two models, only "tiny" installed; it keeps the settings.
+SCRIPT = """
+import sys, json
+values = {'microphone': None, 'language': 'auto', 'model': None, 'device': 'auto'}
+installed = {'tiny': True, 'small': False}
+def send(message):
+    print(json.dumps(message), flush=True)
+for line in sys.stdin:
+    r = json.loads(line)
+    result = None
+    if r['cmd'] == 'settings.set':
+        values.update(r['args'])
+    if r['cmd'] == 'install':
+        send({'event': 'progress', 'stage': 'install', 'item': 'small', 'done': 1, 'total': 4})
+        installed['small'] = True
+    if r['cmd'] in ('settings.get', 'settings.set'):
+        result = values
+    if r['cmd'] == 'devices.microphones':
+        result = [{'name': 'USB mic', 'default': False}]
+    if r['cmd'] == 'models.list':
+        result = [{'name': n, 'size': 1, 'installed': i} for n, i in installed.items()]
+    send({'id': r['id'], 'ok': True, 'result': result})
+"""
+
+
+@pytest.fixture(scope="module")
+def qt_app() -> QGuiApplication:
+    return QGuiApplication.instance() or QGuiApplication(sys.argv)  # type: ignore[return-value]
+
+
+def wait_until(condition: Callable[[], bool]) -> None:
+    deadline = time.monotonic() + 10
+    while not condition() and time.monotonic() < deadline:
+        QCoreApplication.processEvents()
+        time.sleep(0.01)
+    assert condition()
+
+
+def values(settings: SettingsController) -> dict[str, Any]:
+    return cast(dict[str, Any], settings.values)
+
+
+def models(settings: SettingsController) -> list[dict[str, Any]]:
+    return cast(list[dict[str, Any]], settings.models)
+
+
+def started() -> tuple[CoreClient, SettingsController]:
+    core = CoreClient([sys.executable, "-c", SCRIPT])
+    settings = SettingsController(core)
+    core.start()
+    settings.load()
+    return core, settings
+
+
+def test_load_reads_settings_microphones_and_models(qt_app: QGuiApplication) -> None:
+    core, settings = started()
+    wait_until(lambda: len(models(settings)) == 2)
+    assert cast(list[str], settings.microphones) == ["System default", "USB mic"]
+    assert [m["label"] for m in models(settings)] == ["tiny", "small (download)"]
+    assert values(settings)["language"] == "auto"
+    core.shutdown()
+
+
+def test_choosing_an_installed_model_saves_it(qt_app: QGuiApplication) -> None:
+    core, settings = started()
+    wait_until(lambda: len(models(settings)) == 2)
+    settings.chooseModel("tiny")
+    wait_until(lambda: values(settings).get("model") == "tiny")
+    core.shutdown()
+
+
+def test_choosing_a_missing_model_downloads_it_first(qt_app: QGuiApplication) -> None:
+    core, settings = started()
+    wait_until(lambda: len(models(settings)) == 2)
+    settings.chooseModel("small")
+    assert str(settings.installing) == "small"
+    wait_until(lambda: values(settings).get("model") == "small")
+    assert str(settings.installing) == ""
+    assert [m["label"] for m in models(settings)] == ["tiny", "small"]
+    core.shutdown()
+
+
+def test_the_system_default_microphone_is_saved_as_null(qt_app: QGuiApplication) -> None:
+    core, settings = started()
+    settings.choose("microphone", "USB mic")
+    wait_until(lambda: values(settings).get("microphone") == "USB mic")
+    settings.choose("microphone", None)
+    wait_until(lambda: values(settings).get("microphone") is None)
+    core.shutdown()
