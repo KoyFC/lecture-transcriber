@@ -47,15 +47,37 @@ jobs:
 
       - name: Install Linux build tools
         if: matrix.os_name == 'linux'
-        run: sudo apt-get update && sudo apt-get install -y patchelf libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3 libportaudio2
+        run: sudo apt-get update && sudo apt-get install -y patchelf libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3 libportaudio2 desktop-file-utils
 
       - run: uv sync --locked
 
       - name: Point the deploy file at this checkout
         shell: bash
         run: |
-          icon="$(uv run python -c 'import PySide6, pathlib; print(pathlib.Path(PySide6.__file__).parent / "scripts/deploy_lib/pyside_icon.jpg")')"
-          sed -i "s|^input_file = .*|input_file = $PWD/packages/app/src/lecture_transcriber_app/main.py|; s|^icon = .*|icon = $icon|" packages/app/pysidedeploy.spec
+          uv run python - <<'PY'
+          import pathlib
+          import re
+          import sys
+
+          import PySide6
+          from PySide6.QtGui import QImage
+
+          icon = pathlib.Path(PySide6.__file__).parent / "scripts/deploy_lib/pyside_icon.jpg"
+          extra = ""
+          if sys.platform == "win32":  # Nuitka wants an .ico there and would need imageio for a .jpg
+              ico = pathlib.Path("pyside_icon.ico").resolve()
+              if not QImage(str(icon)).scaled(256, 256).save(str(ico)):
+                  raise SystemExit("could not convert the icon to .ico")
+              icon = ico
+              extra = " --assume-yes-for-downloads"  # Nuitka fetches Dependency Walker on Windows
+          main = pathlib.Path("packages/app/src/lecture_transcriber_app/main.py").resolve()
+          spec = pathlib.Path("packages/app/pysidedeploy.spec")
+          text = spec.read_text(encoding="utf-8")
+          text = re.sub(r"(?m)^input_file = .*$", f"input_file = {main.as_posix()}", text)
+          text = re.sub(r"(?m)^icon = .*$", f"icon = {icon.as_posix()}", text)
+          text = re.sub(r"(?m)^(extra_args = .*)$", lambda m: m.group(1) + extra, text)
+          spec.write_text(text, encoding="utf-8")
+          PY
 
       - name: Compile the program
         shell: bash
