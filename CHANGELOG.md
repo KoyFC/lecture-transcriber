@@ -9,6 +9,8 @@ All notable changes to Lecture Transcriber are written here, newest version firs
 
 ## vX.Y.Z
 
+## v0.1.0 - 2026-11-29
+
 ### Added
 - A uv workspace on Python 3.13 with two packages: `core`, which has no UI dependencies, and `app`, the QML interface. An import-linter contract and a test keep `core` from importing `app` or Qt.
 - Whisper models are downloaded to the user data folder and verified by size and SHA-256, resuming interrupted downloads. `lecture-transcriber-core models list` and `models download` use a catalog of seven GGML models pinned to a Hugging Face revision.
