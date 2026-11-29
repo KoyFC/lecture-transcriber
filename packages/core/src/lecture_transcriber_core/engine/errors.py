@@ -21,5 +21,9 @@ class EngineHungError(EngineError):
     """whisper-server did not answer a transcription request in time."""
 
 
+class EngineUnavailableError(EngineError):
+    """whisper-server keeps failing, so transcription cannot go on for now."""
+
+
 class InferenceError(EngineError):
     """whisper-server answered a transcription request with an error."""

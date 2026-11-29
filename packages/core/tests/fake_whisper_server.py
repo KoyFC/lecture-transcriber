@@ -18,6 +18,8 @@ RESPONSE = {
     "segments": [{"id": 0, "text": " Hello world.", "start": 0.0, "end": 2.0}],
 }
 
+if text := os.environ.get("FAKE_TEXT"):
+    RESPONSE["text"] = RESPONSE["segments"][0]["text"] = text
 if argv_file := os.environ.get("FAKE_ARGV_FILE"):
     Path(argv_file).write_text(json.dumps(ARGS))
 if pid_file := os.environ.get("FAKE_PID_FILE"):
