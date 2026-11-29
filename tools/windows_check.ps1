@@ -25,7 +25,9 @@ $log = Join-Path (Get-Location) "windows-check.log"
 Start-Transcript -Path $log -Force | Out-Null
 
 function Step($title) { Write-Host "`n=== $title ===" }
-function Core { uv run lecture-transcriber-core @args; if ($LASTEXITCODE -ne 0) { throw "failed: $args" } }
+# Run through python -m: Windows App Control blocks the unsigned launchers (pytest.exe and the
+# like) that uv puts in .venv\Scripts.
+function Core { uv run python -m lecture_transcriber_core.cli @args; if ($LASTEXITCODE -ne 0) { throw "failed: $args" } }
 
 Step "Machine"
 Get-CimInstance Win32_Processor | Select-Object Name, NumberOfCores, NumberOfLogicalProcessors | Format-List
@@ -34,7 +36,8 @@ git log --oneline -1
 
 Step "Install and tests"
 uv sync --locked
-uv run pytest -q
+uv run python -m pytest -q
+if ($LASTEXITCODE -ne 0) { Write-Host "Some tests failed; going on." }
 
 Step "Engine and models (CPU)"
 Core engines install --variant cpu
