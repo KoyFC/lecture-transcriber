@@ -11,6 +11,8 @@ All notable changes to Lecture Transcriber are written here, newest version firs
 
 ## v0.2.0 - 2026-11-29
 
+> **Windows does not work yet.** Windows Smart App Control blocks the installer, the program and the engine because they are not signed (#6). This version is for Linux; on Windows it only runs with Smart App Control off, which is not recommended.
+
 ### Added
 - `lecture-transcriber-core record` records from the microphone (or plays a WAV as one with `--input`) and transcribes live in chunks cut at pauses, each one continuing from the text before it. When the recording ends a second, more careful pass transcribes all of it. Recordings are saved in one folder each in the user data folder; the audio is written to disk as it arrives, so a slow or crashed engine never loses audio, and the engine is restarted if it dies or hangs.
 - `lecture-transcriber-core import <file>` transcribes any audio or video file (decoded with PyAV, which bundles ffmpeg) with the same final pass. When a recording is done its audio is compressed to Opus at 32 kbps (about 28 MB for two hours) and the WAV is deleted only after the Opus file has been decoded and has the right length.
