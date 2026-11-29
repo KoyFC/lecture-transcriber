@@ -1,0 +1,52 @@
+# Roadmap
+
+The first goal is a single one: transcribe lectures well, locally, on any vendor's GPU.
+Everything else (subjects, speakers, AI) comes later, once that base is solid. A phase starts
+only when the previous one is done.
+
+## Principles
+- **Don't reinvent transcription.** whisper.cpp's `whisper-server` runs as a helper process
+  (CUDA, Vulkan and CPU) and the app talks to it over HTTP.
+- **One repo, two packages.** `core` has no UI dependencies; `app` is the QML interface (PySide6, no webview).
+- **Lightweight.** The model is loaded only while transcribing, and the window is a separate process.
+- **No default model.** A first-run wizard picks quality, speed and language.
+- Windows and Linux first; macOS later.
+
+## Phase 0 · Foundations
+Done when the app starts the engine, sends it a test clip and gets text back.
+- [x] uv workspace with `core` and `app`, Python 3.13
+- [x] `whisper-server` as a helper process: start, stop, health check
+- [x] Download and verify models (size and SHA-256)
+- [ ] Build `whisper-server` with CUDA and Vulkan for Windows and Linux in CI
+- [x] Minimal QML prototype to measure real install size and RAM
+- [ ] Design the main screen and the colour system in Figma
+
+## Phase 1 · Transcribe well
+Done when a 2-hour lecture comes out as a reliable transcript, with no crashes and no lost audio.
+- [ ] Record from the microphone (system audio comes later)
+- [ ] Live transcription in chunks, passing context between them
+- [ ] A second, polishing pass over the whole recording when it ends
+- [ ] Import audio and video files (video via ffmpeg) and run the same final pass
+- [ ] Filter hallucinations and repetitions typical of silences
+- [ ] Storage: one folder per recording plus a rebuildable SQLite index
+- [ ] Recording list and transcript view
+- [ ] Export to plain text, Markdown and SRT
+- [ ] First-run wizard: quality versus speed and language, then download the matching model
+- [ ] Minimal settings: microphone, language, model and device (auto, GPU or CPU)
+- [ ] Windows and Linux builds
+
+## Phase 2 · Subjects
+- [ ] Create subjects and assign recordings by hand
+- [ ] A colour per subject (black by default, can be turned off)
+- [ ] Full-text search across transcripts
+
+## Phase 3 · Who is speaking
+- [ ] Pick a diarization engine: sherpa-onnx (light, CPU) or pyannote (more accurate, needs PyTorch)
+- [ ] Tag each segment with its speaker and let the user name speakers
+
+## Phase 4 · Candidates
+No order or commitment: AI summaries, asking your notes, exam and deadline dates detected in
+lectures, system audio capture, macOS support.
+
+## Undecided
+Class schedules and automatic recording; syncing with a phone or across computers.
