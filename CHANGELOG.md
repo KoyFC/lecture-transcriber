@@ -18,6 +18,9 @@ All notable changes to Lecture Transcriber are written here, newest version firs
 - Silences are skipped with the Silero voice activity detector (a small model in the catalog), and the tags and stock phrases Whisper writes for silence (`[BLANK_AUDIO]`, "Thank you for watching") are dropped. A measurement on lecture-like audio showed that the engine's own confidence values do not tell these apart from speech; see `docs/measurements.md`.
 - `python -m lecture_transcriber_core.daemon` serves the window: it reads one JSON request per line on standard input, answers on standard output and sends events (levels, segments, progress, status) as they happen. It records, imports, exports, installs the engine and models, and keeps the few settings (microphone, language, model, device). When its input closes it stops and saves the recording in progress.
 
+### Changed
+- The window no longer runs the core command line: it starts the core daemon as a child process and talks to it, and closing the window makes the daemon save a recording in progress. The prototype's "Transcribe sample" button is gone; the window now only shows whether the core is ready.
+
 ## v0.1.0 - 2026-11-29
 
 ### Added
