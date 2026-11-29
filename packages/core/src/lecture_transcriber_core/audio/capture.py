@@ -9,11 +9,9 @@ from pathlib import Path
 from typing import Any, Protocol
 
 import numpy as np
-import numpy.typing as npt
 
-from lecture_transcriber_core.audio import BLOCK_SAMPLES, SAMPLE_RATE
+from lecture_transcriber_core.audio import BLOCK_SAMPLES, SAMPLE_RATE, Samples
 
-Samples = npt.NDArray[np.int16]
 GapCallback = Callable[[float, float], None]
 """Called with (start_s, end_s) of audio that could not be captured and was replaced by silence."""
 

@@ -4,10 +4,7 @@ import struct
 from pathlib import Path
 from typing import BinaryIO
 
-import numpy as np
-import numpy.typing as npt
-
-from lecture_transcriber_core.audio import SAMPLE_RATE
+from lecture_transcriber_core.audio import SAMPLE_RATE, Samples
 
 HEADER_SIZE = 44
 _BYTES_PER_SAMPLE = 2
@@ -26,7 +23,7 @@ def _header(rate: int, data_bytes: int) -> bytes:
     )
 
 
-def wav_bytes(samples: npt.NDArray[np.int16], rate: int = SAMPLE_RATE) -> bytes:
+def wav_bytes(samples: Samples, rate: int = SAMPLE_RATE) -> bytes:
     """Return ``samples`` as a complete WAV file held in memory."""
     data = samples.astype("<i2").tobytes()
     return _header(rate, len(data)) + data
@@ -46,7 +43,7 @@ class WavWriter:
         self._bytes_at_refresh = 0
         self._file.write(_header(rate, 0))
 
-    def append(self, samples: npt.NDArray[np.int16]) -> None:
+    def append(self, samples: Samples) -> None:
         data = samples.astype("<i2").tobytes()
         self._file.write(data)
         self._data_bytes += len(data)
