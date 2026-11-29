@@ -1,9 +1,26 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Dialogs
 
 Page {
     title: transcript.title
+
+    FileDialog {
+        id: exportDialog
+        title: "Export transcript"
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "txt"
+        nameFilters: ["Text (*.txt)", "Markdown (*.md)", "Subtitles (*.srt)"]
+        onAccepted: actions.exportTranscript(transcript.recordingId, selectedFile)
+    }
+
+    footer: ToolBar {
+        Button {
+            text: "Export"
+            onClicked: exportDialog.open()
+        }
+    }
 
     ListView {
         anchors.fill: parent

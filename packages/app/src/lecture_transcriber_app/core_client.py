@@ -25,6 +25,7 @@ class CoreClient(QObject):
 
     eventReceived = Signal(dict)
     statusChanged = Signal()
+    ready = Signal()
 
     def __init__(self, command: Sequence[str] | None = None) -> None:
         super().__init__()
@@ -71,6 +72,8 @@ class CoreClient(QObject):
 
     def _on_ready(self, reply: dict[str, Any]) -> None:
         self._set_status("Core ready" if reply["ok"] else f"Core error: {reply['error']}")
+        if reply["ok"]:
+            self.ready.emit()
 
     def _on_output(self) -> None:
         self._buffer.append(self._process.readAllStandardOutput())

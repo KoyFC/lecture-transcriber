@@ -26,8 +26,9 @@ ApplicationWindow {
 
     footer: Label {
         padding: 6
-        text: core.status
-        opacity: 0.6
+        text: actions.message || core.status
+        color: actions.message ? "firebrick" : palette.windowText
+        opacity: actions.message ? 1 : 0.6
     }
 
     StackView {

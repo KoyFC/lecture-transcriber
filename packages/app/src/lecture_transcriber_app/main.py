@@ -18,26 +18,21 @@ def main() -> int:
     from PySide6.QtQml import QQmlApplicationEngine
     from PySide6.QtQuickControls2 import QQuickStyle
 
+    from lecture_transcriber_app.context import context_objects
     from lecture_transcriber_app.core_client import CoreClient
-    from lecture_transcriber_app.models import RecordingsModel, TranscriptModel
-    from lecture_transcriber_app.recorder_controller import RecorderController
 
     QQuickStyle.setStyle("Basic")
     app = QGuiApplication(sys.argv)
     engine = QQmlApplicationEngine()
     core = CoreClient()
-    recordings = RecordingsModel(core)
-    context = engine.rootContext()
-    context.setContextProperty("core", core)
-    context.setContextProperty("recordings", recordings)
-    context.setContextProperty("transcript", TranscriptModel(core))
-    context.setContextProperty("recorder", RecorderController(core))
+    objects = context_objects(core)  # kept alive here, or QML sees null
+    for name, value in objects.items():
+        engine.rootContext().setContextProperty(name, value)
     engine.load(QUrl.fromLocalFile(str(MAIN_QML)))
     if not engine.rootObjects():
         return 1
     app.aboutToQuit.connect(core.shutdown)
     core.start()
-    recordings.refresh()
     return app.exec()
 
 

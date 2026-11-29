@@ -61,6 +61,7 @@ class RecordingsModel(RowsModel):
         super().__init__(["id", "title", "created", "duration", "status"], core)
         self._core = core
         core.eventReceived.connect(self._on_event)
+        core.ready.connect(self.refresh)
 
     @Slot()
     def refresh(self) -> None:
@@ -89,11 +90,17 @@ class TranscriptModel(RowsModel):
     """The segments of the recording that is open."""
 
     titleChanged = Signal()
+    recordingIdChanged = Signal()
 
     def __init__(self, core: CoreClient) -> None:
         super().__init__(["time", "text"], core)
         self._core = core
         self._title = ""
+        self._recording_id = ""
+
+    @Property(str, notify=recordingIdChanged)  # type: ignore[arg-type]
+    def recordingId(self) -> str:
+        return self._recording_id
 
     @Property(str, notify=titleChanged)  # type: ignore[arg-type]
     def title(self) -> str:
@@ -106,8 +113,10 @@ class TranscriptModel(RowsModel):
     def _on_recording(self, reply: dict[str, Any]) -> None:
         if not reply["ok"]:
             return
-        self._title = reply["result"]["meta"]["title"]
+        meta = reply["result"]["meta"]
+        self._title, self._recording_id = meta["title"], meta["id"]
         self.titleChanged.emit()
+        self.recordingIdChanged.emit()
         self.set_rows(
             [
                 {"time": clock(segment["start"]), "text": segment["text"]}

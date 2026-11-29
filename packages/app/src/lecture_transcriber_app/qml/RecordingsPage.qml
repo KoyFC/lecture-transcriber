@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Dialogs
 
 Page {
     id: page
@@ -62,6 +63,11 @@ Page {
                 text: recorder.recording ? "Stop" : "Record"
                 onClicked: recorder.recording ? recorder.stop() : recorder.start("Recording")
             }
+            Button {
+                text: "Import"
+                enabled: !recorder.recording
+                onClicked: importDialog.open()
+            }
             ProgressBar {
                 Layout.preferredWidth: 160
                 visible: recorder.recording
@@ -75,5 +81,11 @@ Page {
                 elide: Text.ElideRight
             }
         }
+    }
+
+    FileDialog {
+        id: importDialog
+        title: "Import audio or video"
+        onAccepted: actions.importFile(selectedFile)
     }
 }

@@ -12,10 +12,10 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
 
+from lecture_transcriber_app.context import context_objects
 from lecture_transcriber_app.core_client import CoreClient
 from lecture_transcriber_app.main import MAIN_QML
 from lecture_transcriber_app.models import RecordingsModel, RowsModel, TranscriptModel, clock
-from lecture_transcriber_app.recorder_controller import RecorderController
 
 META = {
     "id": "r1",
@@ -90,11 +90,13 @@ def test_a_transcript_shows_its_title_and_timed_segments(qt_app: QGuiApplication
 def test_the_window_loads_with_the_models(qt_app: QGuiApplication) -> None:
     QQuickStyle.setStyle("Basic")
     core = CoreClient([sys.executable, "-c", SCRIPT])
+    objects = context_objects(core)
     engine = QQmlApplicationEngine()
-    context = engine.rootContext()
-    context.setContextProperty("core", core)
-    context.setContextProperty("recordings", RecordingsModel(core))
-    context.setContextProperty("transcript", TranscriptModel(core))
-    context.setContextProperty("recorder", RecorderController(core))
+    warnings: list[str] = []
+    engine.warnings.connect(lambda found: warnings.extend(w.toString() for w in found))
+    for name, value in objects.items():
+        engine.rootContext().setContextProperty(name, value)
     engine.load(QUrl.fromLocalFile(str(MAIN_QML)))
     assert engine.rootObjects()
+    QCoreApplication.processEvents()
+    assert warnings == []
