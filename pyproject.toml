@@ -1,0 +1,57 @@
+[project]
+name = "lecture-transcriber"
+version = "0.0.0"
+description = "Workspace root for lecture-transcriber (not published)."
+requires-python = ">=3.13,<3.14"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["packages/*"]
+
+[tool.uv.sources]
+lecture-transcriber-core = { workspace = true }
+lecture-transcriber-app = { workspace = true }
+
+[dependency-groups]
+dev = [
+    "lecture-transcriber-core",
+    "lecture-transcriber-app",
+    "pytest>=8",
+    "pytest-timeout>=2.3",
+    "ruff>=0.8",
+    "basedpyright>=1.20",
+    "import-linter>=2.1",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+src = ["packages/core/src", "packages/app/src", "packages/core/tests", "packages/app/tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "C4", "PT", "RUF"]
+
+[tool.basedpyright]
+pythonVersion = "3.13"
+typeCheckingMode = "standard"
+include = ["packages"]
+strict = ["packages/core/src"]
+
+[tool.pytest.ini_options]
+testpaths = ["packages/core/tests", "packages/app/tests"]
+addopts = "-ra -m 'not e2e'"
+timeout = 60
+markers = ["e2e: needs a real whisper-server binary and a model (run with -m e2e)"]
+
+[tool.importlinter]
+root_packages = ["lecture_transcriber_core", "lecture_transcriber_app"]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "core never imports app or Qt"
+type = "forbidden"
+source_modules = ["lecture_transcriber_core"]
+forbidden_modules = ["lecture_transcriber_app", "PySide6", "shiboken6"]
