@@ -134,6 +134,7 @@ def test_record_then_stop_leaves_a_finished_transcript(harness: Harness) -> None
 def test_export_writes_the_transcript(harness: Harness, tmp_path: Path) -> None:
     harness.call("settings.set", model="small", language="en", device="cpu")
     recording_id = harness.call("record.start")["result"]["id"]
+    harness.wait_for(lambda m: m.get("event") == "segment")
     harness.call("record.stop")
     harness.wait_for_status("done")
     target = tmp_path / "out.srt"
@@ -158,6 +159,7 @@ def test_importing_a_missing_file_fails(harness: Harness, tmp_path: Path) -> Non
 def test_shutdown_saves_the_recording_in_progress(harness: Harness) -> None:
     harness.call("settings.set", model="small", language="en", device="cpu")
     recording_id = harness.call("record.start")["result"]["id"]
+    harness.wait_for(lambda m: m.get("event") == "segment")
     harness.daemon.shutdown()
     recording = harness.daemon._recordings.get(recording_id)  # pyright: ignore[reportPrivateUsage]
     assert isinstance(recording, Recording)
