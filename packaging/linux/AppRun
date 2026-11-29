@@ -1,0 +1,7 @@
+#!/bin/sh
+# Starts the program from inside the AppImage. The libraries that came with it (PortAudio, which
+# the microphone needs) are looked up first.
+here="$(dirname "$(readlink -f "$0")")"
+app="$here/usr/lib/lecture-transcriber"
+export LD_LIBRARY_PATH="$app:$LD_LIBRARY_PATH"
+exec "$app/main.bin" "$@"

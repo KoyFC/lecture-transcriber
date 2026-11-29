@@ -22,6 +22,7 @@ All notable changes to Lecture Transcriber are written here, newest version firs
 - The window imports an audio or video file with an Import button and exports the open transcript as txt, md or srt with an Export button (the file name's extension picks the format).
 - A settings page chooses the microphone, the language, the model (a model that is not installed is downloaded first, with progress) and the device (auto, GPU or CPU).
 - On first run (or when the engine or the chosen model is missing) a wizard asks for the language and whether speed, balance or accuracy matters more, suggests a model (`tiny`, `small` or `large-v3-turbo`; `tiny.en` for English), and downloads the engine and the model with progress. Accuracy is meant for computers with a dedicated GPU: larger models have not been measured on the CPU, and `small` already needs about 0.13 times real time on a 16-core one.
+- The Package workflow builds a Windows installer (Inno Setup, installs for the current user without administrator rights) and a Linux AppImage that carries PortAudio for the microphone. They do not include the engine or the models: the first-run wizard downloads them. It is run by hand from the Actions tab; with a version it attaches the installers to that release.
 
 ### Changed
 - The window no longer runs the core command line: it starts the core daemon as a child process and talks to it, and closing the window makes the daemon save a recording in progress. The prototype's "Transcribe sample" button is gone; the window now only shows whether the core is ready.
