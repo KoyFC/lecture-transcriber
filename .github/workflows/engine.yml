@@ -101,7 +101,8 @@ jobs:
           sdk="$HOME/vulkan/${VULKAN_SDK_VERSION}/x86_64"
           echo "VULKAN_SDK=$sdk" >> "$GITHUB_ENV"
           echo "$sdk/bin" >> "$GITHUB_PATH"
-          echo "LD_LIBRARY_PATH=$sdk/lib" >> "$GITHUB_ENV"
+          echo "CMAKE_PREFIX_PATH=$sdk/lib/VulkanLoader" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$sdk/lib/VulkanLoader/lib" >> "$GITHUB_ENV"
 
       - name: Install Vulkan SDK (Windows)
         if: matrix.os_name == 'windows' && matrix.variant == 'vulkan'
