@@ -1,16 +1,43 @@
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Layouts
 
-Window {
-    width: 480
-    height: 320
+ApplicationWindow {
+    width: 720
+    height: 520
     visible: true
     title: "Lecture Transcriber"
 
-    Text {
-        anchors.fill: parent
-        anchors.margins: 16
-        wrapMode: Text.Wrap
+    header: ToolBar {
+        RowLayout {
+            anchors.fill: parent
+            ToolButton {
+                text: "Back"
+                visible: stack.depth > 1
+                onClicked: stack.pop()
+            }
+            Label {
+                Layout.fillWidth: true
+                text: stack.currentItem ? stack.currentItem.title : ""
+                font.bold: true
+            }
+        }
+    }
+
+    footer: Label {
+        padding: 6
         text: core.status
+        opacity: 0.6
+    }
+
+    StackView {
+        id: stack
+        anchors.fill: parent
+        initialItem: RecordingsPage {
+            onOpened: recordingId => {
+                transcript.open(recordingId)
+                stack.push("RecordingPage.qml")
+            }
+        }
     }
 }

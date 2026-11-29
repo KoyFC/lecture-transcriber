@@ -1,0 +1,116 @@
+"""List models that QML shows: the recordings and the segments of one transcript."""
+
+from typing import Any
+
+from PySide6.QtCore import (
+    Property,
+    QAbstractListModel,
+    QByteArray,
+    QModelIndex,
+    QObject,
+    QPersistentModelIndex,
+    Qt,
+    Signal,
+    Slot,
+)
+
+from lecture_transcriber_app.core_client import CoreClient
+
+Index = QModelIndex | QPersistentModelIndex
+FIRST_ROLE = Qt.ItemDataRole.UserRole.value
+
+
+def clock(seconds: float) -> str:
+    """Format a time as ``h:mm:ss``."""
+    total = int(seconds)
+    return f"{total // 3600}:{total % 3600 // 60:02d}:{total % 60:02d}"
+
+
+class RowsModel(QAbstractListModel):
+    """A read-only list whose rows are dicts; each key is a role of the same name in QML."""
+
+    def __init__(self, roles: list[str], parent: QObject | None = None) -> None:
+        super().__init__(parent)
+        self._roles = roles
+        self._rows: list[dict[str, Any]] = []
+
+    def set_rows(self, rows: list[dict[str, Any]]) -> None:
+        self.beginResetModel()
+        self._rows = rows
+        self.endResetModel()
+
+    def rowCount(self, parent: Index = QModelIndex()) -> int:  # noqa: B008
+        return 0 if parent.isValid() else len(self._rows)
+
+    def roleNames(self) -> dict[int, QByteArray]:
+        return {
+            index: QByteArray(role.encode())
+            for index, role in enumerate(self._roles, start=FIRST_ROLE)
+        }
+
+    def data(self, index: Index, role: int = 0) -> Any:
+        if not index.isValid():
+            return None
+        return self._rows[index.row()][self._roles[role - FIRST_ROLE]]
+
+
+class RecordingsModel(RowsModel):
+    """The recordings, most recent first; it reloads when one changes status."""
+
+    def __init__(self, core: CoreClient) -> None:
+        super().__init__(["id", "title", "created", "duration", "status"], core)
+        self._core = core
+        core.eventReceived.connect(self._on_event)
+
+    @Slot()
+    def refresh(self) -> None:
+        self._core.call("recordings.list", {}, self._on_list)
+
+    def _on_list(self, reply: dict[str, Any]) -> None:
+        if reply["ok"]:
+            self.set_rows([self._row(meta) for meta in reply["result"]])
+
+    def _on_event(self, event: dict[str, Any]) -> None:
+        if event["event"] == "status":
+            self.refresh()
+
+    @staticmethod
+    def _row(meta: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "id": meta["id"],
+            "title": meta["title"],
+            "created": meta["created"][:16].replace("T", " "),
+            "duration": clock(meta["duration_s"]),
+            "status": meta["status"],
+        }
+
+
+class TranscriptModel(RowsModel):
+    """The segments of the recording that is open."""
+
+    titleChanged = Signal()
+
+    def __init__(self, core: CoreClient) -> None:
+        super().__init__(["time", "text"], core)
+        self._core = core
+        self._title = ""
+
+    @Property(str, notify=titleChanged)  # type: ignore[arg-type]
+    def title(self) -> str:
+        return self._title
+
+    @Slot(str)
+    def open(self, recording_id: str) -> None:
+        self._core.call("recording.get", {"id": recording_id}, self._on_recording)
+
+    def _on_recording(self, reply: dict[str, Any]) -> None:
+        if not reply["ok"]:
+            return
+        self._title = reply["result"]["meta"]["title"]
+        self.titleChanged.emit()
+        self.set_rows(
+            [
+                {"time": clock(segment["start"]), "text": segment["text"]}
+                for segment in reply["result"]["segments"]
+            ]
+        )

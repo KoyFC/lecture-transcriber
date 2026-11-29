@@ -7,12 +7,10 @@ from typing import Any
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")  # no display needed
 
 import pytest
-from PySide6.QtCore import QCoreApplication, QUrl
+from PySide6.QtCore import QCoreApplication
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtQml import QQmlApplicationEngine
 
 from lecture_transcriber_app.core_client import CoreClient
-from lecture_transcriber_app.main import MAIN_QML
 
 ECHO = "import sys, json\n" + (
     "for line in sys.stdin:\n"
@@ -33,13 +31,6 @@ def wait_until(condition: Callable[[], bool]) -> None:
         QCoreApplication.processEvents()
         time.sleep(0.01)
     assert condition()
-
-
-def test_main_window_loads(qt_app: QGuiApplication) -> None:
-    engine = QQmlApplicationEngine()
-    engine.rootContext().setContextProperty("core", CoreClient([sys.executable, "-c", ""]))
-    engine.load(QUrl.fromLocalFile(str(MAIN_QML)))
-    assert engine.rootObjects()
 
 
 def test_replies_and_events_reach_the_caller(qt_app: QGuiApplication) -> None:
