@@ -20,6 +20,8 @@ RESPONSE = {
 
 if text := os.environ.get("FAKE_TEXT"):
     RESPONSE["text"] = RESPONSE["segments"][0]["text"] = text
+if print_file := os.environ.get("FAKE_PRINT_FILE"):
+    print(Path(print_file).read_text(), flush=True)  # e.g. the Vulkan device list
 if argv_file := os.environ.get("FAKE_ARGV_FILE"):
     Path(argv_file).write_text(json.dumps(ARGS))
 if pid_file := os.environ.get("FAKE_PID_FILE"):

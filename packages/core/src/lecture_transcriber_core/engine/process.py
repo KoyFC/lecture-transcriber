@@ -22,6 +22,7 @@ from lecture_transcriber_core.engine.errors import (
     EngineHungError,
     EngineStartError,
 )
+from lecture_transcriber_core.engine.windows_job import kill_when_parent_exits
 
 _START_ATTEMPTS = 3  # another program may grab the chosen port before the server binds it
 _STOP_GRACE_S = 5.0
@@ -127,6 +128,11 @@ class EngineProcess:
                 f"whisper-server exited with code {exit_code}:\n{self._log_tail()}"
             ) from exc
 
+    def log_text(self) -> str:
+        """Return everything the server has printed so far."""
+        self._log.seek(0)
+        return self._log.read().decode(errors="replace")
+
     def _launch(self) -> None:
         self._port = _free_port()
         address = ["--host", "127.0.0.1", "--port", str(self._port)]
@@ -139,6 +145,8 @@ class EngineProcess:
             preexec_fn=_die_with_parent if sys.platform == "linux" else None,
             creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
         )
+        if sys.platform == "win32":
+            kill_when_parent_exits(self._process.pid)
         atexit.register(self.stop)
 
     def _wait_until_ready(self) -> None:

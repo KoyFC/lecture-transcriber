@@ -1,11 +1,10 @@
 import json
-import os
-import signal
 import subprocess
 import sys
 import time
 from pathlib import Path
 
+import psutil
 import pytest
 
 from lecture_transcriber_core.engine.client import InferenceOptions
@@ -149,7 +148,6 @@ def test_engine_error_response_becomes_inference_error(
         server.transcribe(audio)
 
 
-@pytest.mark.skipif(sys.platform != "linux", reason="parent-death signal is Linux only")
 def test_server_dies_with_its_parent(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     pid_file = tmp_path / "server.pid"
     monkeypatch.setenv("FAKE_PID_FILE", str(pid_file))
@@ -165,12 +163,10 @@ def test_server_dies_with_its_parent(tmp_path: Path, monkeypatch: pytest.MonkeyP
     while not pid_file.exists() and time.monotonic() < deadline:
         time.sleep(0.1)
     server_pid = int(pid_file.read_text())
-    os.kill(parent.pid, signal.SIGKILL)
+    parent.kill()  # abruptly: no chance to clean up
     parent.wait()
     for _ in range(50):
-        try:
-            os.kill(server_pid, 0)
-        except ProcessLookupError:
+        if not psutil.pid_exists(server_pid):
             return
         time.sleep(0.1)
     pytest.fail("the server outlived its parent")
