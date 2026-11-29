@@ -17,6 +17,7 @@ from lecture_transcriber_core.engine.client import InferenceOptions
 from lecture_transcriber_core.engine.errors import EngineError
 from lecture_transcriber_core.engine.locate import find_whisper_server
 from lecture_transcriber_core.engine.process import EngineProcess
+from lecture_transcriber_core.export import FORMATS, render
 from lecture_transcriber_core.importer import import_audio
 from lecture_transcriber_core.models import VAD_MODEL, ModelStore, UnknownModelError
 from lecture_transcriber_core.recorder import LiveRecording, final_pass, open_microphone
@@ -91,6 +92,14 @@ def _print_transcript(recording: Recording) -> None:
     print(" ".join(segment.text for segment in recording.segments()))
 
 
+def _export(args: argparse.Namespace) -> None:
+    text = render(RecordingStore.default().get(args.id), args.format)
+    if args.output:
+        args.output.write_text(text, encoding="utf-8")
+    else:
+        print(text, end="")
+
+
 def _import(args: argparse.Namespace) -> None:
     make_engine = _engine_factory(args.model, args.variant)
     recording = _new_recording(args, "import")
@@ -135,6 +144,12 @@ def build_parser() -> argparse.ArgumentParser:
     transcribe.add_argument("--variant", choices=["cpu", "vulkan", "cuda"], default="cpu")
     transcribe.add_argument("--language", default="auto", help='language code, or "auto"')
     transcribe.set_defaults(run=_transcribe)
+
+    export = commands.add_parser("export", help="write a recording's transcript to a file")
+    export.add_argument("id", help="recording id, as in its folder name")
+    export.add_argument("--format", choices=FORMATS, default="txt")
+    export.add_argument("--output", type=Path, help="file to write (default: standard output)")
+    export.set_defaults(run=_export)
 
     import_ = commands.add_parser("import", help="transcribe an audio or video file")
     import_.add_argument("file", type=Path)
