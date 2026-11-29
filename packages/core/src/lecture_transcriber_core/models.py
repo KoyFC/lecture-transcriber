@@ -1,12 +1,14 @@
-"""Model catalog and verified model downloads."""
+"""Whisper model catalog and the store that keeps them on disk."""
 
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass
 from importlib import resources
 from pathlib import Path
 
-from lecture_transcriber_core.download import Progress, download_verified, sha256_file
+from lecture_transcriber_core.download import Downloader, ProgressCallback
 from lecture_transcriber_core.paths import models_dir
+from lecture_transcriber_core.remote_file import RemoteFile
 
 
 class UnknownModelError(KeyError):
@@ -19,46 +21,56 @@ class ModelSpec:
 
     name: str
     filename: str
-    url: str
-    size: int
-    sha256: str
+    remote: RemoteFile
 
 
 def load_catalog() -> dict[str, ModelSpec]:
-    """Load the bundled model catalog."""
-    text = (
-        resources.files("lecture_transcriber_core")
-        .joinpath("catalog/models.json")
-        .read_text(encoding="utf-8")
-    )
-    raw = json.loads(text)
-    return {item["name"]: ModelSpec(**item) for item in raw["models"]}
+    """Load the model catalog bundled with the package."""
+    catalog_file = resources.files("lecture_transcriber_core").joinpath("catalog/models.json")
+    entries = json.loads(catalog_file.read_text(encoding="utf-8"))["models"]
+    return {
+        entry["name"]: ModelSpec(
+            name=entry["name"],
+            filename=entry["filename"],
+            remote=RemoteFile(entry["url"], entry["size"], entry["sha256"]),
+        )
+        for entry in entries
+    }
 
 
-def get_model(name: str, catalog: dict[str, ModelSpec] | None = None) -> ModelSpec:
-    """Return a catalog entry or raise ``UnknownModelError``."""
-    models = catalog if catalog is not None else load_catalog()
-    try:
-        return models[name]
-    except KeyError:
-        raise UnknownModelError(
-            f"unknown model {name!r}; known: {', '.join(sorted(models))}"
-        ) from None
+class ModelStore:
+    """Knows which models exist and keeps verified copies of them in one folder."""
 
+    def __init__(
+        self, folder: Path, catalog: Mapping[str, ModelSpec], downloader: Downloader
+    ) -> None:
+        self._folder = folder
+        self._catalog = catalog
+        self._downloader = downloader
 
-def model_path(spec: ModelSpec) -> Path:
-    """Return where a model lives on disk (it may not exist yet)."""
-    return models_dir() / spec.filename
+    @classmethod
+    def default(cls) -> "ModelStore":
+        """Build the store used by the application (user data folder, bundled catalog)."""
+        return cls(models_dir(), load_catalog(), Downloader())
 
+    def specs(self) -> list[ModelSpec]:
+        return list(self._catalog.values())
 
-def is_model_installed(spec: ModelSpec) -> bool:
-    """Return True if the model file exists with the expected size and SHA-256."""
-    path = model_path(spec)
-    return path.is_file() and path.stat().st_size == spec.size and sha256_file(path) == spec.sha256
+    def spec(self, name: str) -> ModelSpec:
+        try:
+            return self._catalog[name]
+        except KeyError:
+            known = ", ".join(sorted(self._catalog))
+            raise UnknownModelError(f"unknown model {name!r}; known: {known}") from None
 
+    def path_of(self, spec: ModelSpec) -> Path:
+        """Return where the model lives (it may not be installed yet)."""
+        return self._folder / spec.filename
 
-def ensure_model(spec: ModelSpec, progress: Progress | None = None) -> Path:
-    """Download the model if needed and return its verified path."""
-    return download_verified(
-        spec.url, model_path(spec), size=spec.size, sha256=spec.sha256, progress=progress
-    )
+    def is_installed(self, spec: ModelSpec) -> bool:
+        return spec.remote.is_satisfied_by(self.path_of(spec))
+
+    def ensure_installed(self, name: str, progress: ProgressCallback | None = None) -> Path:
+        """Download the named model if needed and return its verified path."""
+        spec = self.spec(name)
+        return self._downloader.download(spec.remote, self.path_of(spec), progress)

@@ -6,13 +6,8 @@ from collections.abc import Sequence
 
 from lecture_transcriber_core import __version__
 from lecture_transcriber_core.download import DownloadError
-from lecture_transcriber_core.models import (
-    UnknownModelError,
-    ensure_model,
-    get_model,
-    is_model_installed,
-    load_catalog,
-)
+from lecture_transcriber_core.models import ModelStore, UnknownModelError
+from lecture_transcriber_core.remote_file import VerificationError
 
 
 def _progress(done: int, total: int) -> None:
@@ -20,17 +15,17 @@ def _progress(done: int, total: int) -> None:
 
 
 def _cmd_models_list(_: argparse.Namespace) -> int:
-    for spec in load_catalog().values():
-        state = "installed" if is_model_installed(spec) else "not installed"
-        print(f"{spec.name:16} {spec.size / 1e6:9.1f} MB  {state}")
+    store = ModelStore.default()
+    for spec in store.specs():
+        state = "installed" if store.is_installed(spec) else "not installed"
+        print(f"{spec.name:16} {spec.remote.size / 1e6:9.1f} MB  {state}")
     return 0
 
 
 def _cmd_models_download(args: argparse.Namespace) -> int:
     try:
-        spec = get_model(args.name)
-        path = ensure_model(spec, _progress)
-    except (UnknownModelError, DownloadError) as exc:
+        path = ModelStore.default().ensure_installed(args.name, _progress)
+    except (UnknownModelError, DownloadError, VerificationError) as exc:
         print(f"\nerror: {exc}", file=sys.stderr)
         return 1
     print(f"\n{path}", file=sys.stderr)
