@@ -1,7 +1,7 @@
 name: Engine Binaries
 
 # Builds whisper-server (whisper.cpp pinned in engine/WHISPER_CPP_VERSION) for Windows and Linux
-# with CPU, Vulkan and CUDA backends.
+# with CPU and Vulkan backends.
 # - A push to main that touches the engine files only builds and keeps the results as artifacts.
 # - Publishing is manual: Actions > Engine Binaries > Run workflow (branch main) and enter a
 #   version such as 0.1.0. Its section of CHANGELOG.md becomes the body of the draft release.
@@ -33,7 +33,6 @@ concurrency:
 
 env:
   VULKAN_SDK_VERSION: "1.4.363.1"
-  CUDA_VERSION: "12.8.0"
 
 jobs:
   prepare:
@@ -69,7 +68,7 @@ jobs:
       fail-fast: false
       matrix:
         os_name: [linux, windows]
-        variant: [cpu, vulkan, cuda]
+        variant: [cpu, vulkan]
         include:
           - { os_name: linux, runner: ubuntu-22.04, ext: tar.gz }
           - { os_name: windows, runner: windows-2022, ext: zip }
@@ -113,14 +112,6 @@ jobs:
           "VULKAN_SDK=C:\VulkanSDK\$env:VULKAN_SDK_VERSION" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
           "C:\VulkanSDK\$env:VULKAN_SDK_VERSION\Bin" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
 
-      - name: Install CUDA Toolkit
-        if: matrix.variant == 'cuda'
-        uses: Jimver/cuda-toolkit@v0.2.36
-        with:
-          cuda: ${{ env.CUDA_VERSION }}
-          method: network
-          use-github-cache: false
-
       - name: Set up ccache
         if: matrix.os_name == 'linux'
         uses: hendrikmuhs/ccache-action@v1.2
@@ -131,7 +122,6 @@ jobs:
         env:
           CMAKE_C_COMPILER_LAUNCHER: ${{ matrix.os_name == 'linux' && 'ccache' || '' }}
           CMAKE_CXX_COMPILER_LAUNCHER: ${{ matrix.os_name == 'linux' && 'ccache' || '' }}
-          CMAKE_CUDA_COMPILER_LAUNCHER: ${{ matrix.os_name == 'linux' && 'ccache' || '' }}
         run: python tools/build_engine.py ${{ matrix.variant }} whisper.cpp dist/whisper-server
 
       - name: Smoke test
