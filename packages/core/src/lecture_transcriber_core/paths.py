@@ -25,3 +25,8 @@ def models_dir() -> Path:
 def engines_dir() -> Path:
     """Return the directory that holds whisper-server builds, one folder per variant."""
     return data_dir() / "engines"
+
+
+def recordings_dir() -> Path:
+    """Return the directory that holds one folder per recording."""
+    return data_dir() / "recordings"
