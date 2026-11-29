@@ -12,6 +12,7 @@ on:
     branches: [main]
     paths:
       - "engine/**"
+      - "tools/build_engine.py"
       - ".github/workflows/engine.yml"
   workflow_dispatch:
     inputs:
@@ -112,14 +113,8 @@ jobs:
           method: network
           use-github-cache: false
 
-      - name: Build (Linux)
-        if: matrix.os_name == 'linux'
-        run: engine/build-linux.sh ${{ matrix.variant }} whisper.cpp dist/whisper-server
-
-      - name: Build (Windows)
-        if: matrix.os_name == 'windows'
-        shell: pwsh
-        run: engine/build-windows.ps1 -Variant ${{ matrix.variant }} -Source whisper.cpp -Out dist/whisper-server
+      - name: Build
+        run: python tools/build_engine.py ${{ matrix.variant }} whisper.cpp dist/whisper-server
 
       - name: Smoke test
         shell: bash
