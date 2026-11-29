@@ -1,0 +1,149 @@
+"""Recording from an audio source while transcribing it live.
+
+Audio goes to disk first and the live transcription reads it back from there, so a slow or
+failed engine never costs audio and memory does not grow with the length of the recording.
+"""
+
+import math
+import queue
+import threading
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+from lecture_transcriber_core.audio import SAMPLE_RATE, Samples
+from lecture_transcriber_core.audio.capture import AudioSource, MicSource
+from lecture_transcriber_core.audio.wav_writer import HEADER_SIZE, WavWriter
+from lecture_transcriber_core.engine.client import InferenceOptions
+from lecture_transcriber_core.engine.errors import EngineError
+from lecture_transcriber_core.engine.process import EngineProcess
+from lecture_transcriber_core.recordings import Recording
+from lecture_transcriber_core.transcription.chunker import Chunk, Chunker
+from lecture_transcriber_core.transcription.transcriber import ChunkTranscriber, EngineSupervisor
+
+EventCallback = Callable[[dict[str, Any]], None]
+"""Receives events such as {"event": "level", "db": -30.0}; may be called from any thread."""
+
+_SILENCE_DB = -90.0
+
+
+def read_samples(wav_path: Path, chunk: Chunk) -> Samples:
+    """Read the audio of ``chunk`` from a WAV written by ``WavWriter``."""
+    return np.fromfile(
+        wav_path,
+        dtype=np.int16,
+        count=chunk.end - chunk.start,
+        offset=HEADER_SIZE + chunk.start * 2,
+    )
+
+
+def level_db(block: Samples) -> float:
+    """Return the loudness of ``block`` in dB relative to full scale (-90 for silence)."""
+    rms = float(np.sqrt(np.mean(block.astype(np.float64) ** 2)))
+    return max(_SILENCE_DB, 20 * math.log10(rms / 32768)) if rms > 0 else _SILENCE_DB
+
+
+def open_microphone(recording: Recording, device: str | None) -> MicSource:
+    """Open a microphone that notes in ``recording`` any stretch it could not capture."""
+    return MicSource(device, lambda start_s, end_s: recording.meta.gaps.append((start_s, end_s)))
+
+
+class LiveRecording:
+    """Writes ``source`` to the recording's WAV and transcribes it as it is recorded.
+
+    ``make_engine`` creates the engine process (see ``EngineSupervisor``). If the engine cannot
+    be kept running, the live transcription stops and an "unavailable" engine event is sent,
+    but the recording goes on; the final pass transcribes everything afterwards.
+    """
+
+    def __init__(
+        self,
+        source: AudioSource,
+        recording: Recording,
+        make_engine: Callable[[], EngineProcess],
+        language: str,
+        on_event: EventCallback,
+    ) -> None:
+        self._source = source
+        self._recording = recording
+        self._on_event = on_event
+        self._supervisor = EngineSupervisor(
+            make_engine, lambda state: on_event({"event": "engine", "state": state})
+        )
+        options = InferenceOptions(language, vad=True)
+        self._transcriber = ChunkTranscriber(self._supervisor, options)
+        self._chunks: queue.Queue[Chunk | None] = queue.Queue()
+        self._abandon_backlog = threading.Event()
+        self._samples = 0
+        self._capture_thread = threading.Thread(target=self._capture, daemon=True)
+        self._live_thread = threading.Thread(target=self._transcribe_live, daemon=True)
+
+    def start(self) -> None:
+        self._capture_thread.start()
+        self._live_thread.start()
+
+    def wait(self, timeout_s: float | None = None) -> None:
+        """Wait until the source ends by itself, or for ``timeout_s`` seconds."""
+        self._capture_thread.join(timeout_s)
+
+    def stop(self, drain: bool = False) -> None:
+        """End the recording and leave it ready for the final pass.
+
+        Chunks the live transcription has not reached yet are skipped, unless ``drain`` is set.
+        """
+        self._source.close()
+        self._capture_thread.join()
+        if not drain:
+            self._abandon_backlog.set()
+        self._chunks.put(None)
+        self._live_thread.join()
+        self._supervisor.close()
+        meta = self._recording.meta
+        meta.duration_s = self._samples / SAMPLE_RATE
+        meta.status = "transcribing"
+        self._recording.save_meta()
+
+    def _capture(self) -> None:
+        writer = WavWriter(self._recording.wav_path)
+        chunker = Chunker()
+        try:
+            for block in self._source.blocks():
+                writer.append(block)
+                self._samples += len(block)
+                self._on_event({"event": "level", "db": level_db(block)})
+                for chunk in chunker.push(block):
+                    self._chunks.put(chunk)
+            if tail := chunker.finish():
+                self._chunks.put(tail)
+        except OSError as exc:
+            self._on_event({"event": "error", "message": f"recording stopped: {exc}"})
+        finally:
+            writer.close()
+
+    def _transcribe_live(self) -> None:
+        engine_works = True
+        while (chunk := self._chunks.get()) is not None:
+            if not engine_works or self._abandon_backlog.is_set():
+                continue
+            start_s, end_s = chunk.start / SAMPLE_RATE, chunk.end / SAMPLE_RATE
+            try:
+                audio = read_samples(self._recording.wav_path, chunk)
+                segments = self._transcriber.transcribe(audio, start_s)
+            except EngineError as exc:
+                engine_works = False
+                self._on_event({"event": "engine", "state": "unavailable", "detail": str(exc)})
+                continue
+            self._recording.append_live(start_s, end_s, segments)
+            for segment in segments:
+                self._on_event(
+                    {
+                        "event": "segment",
+                        "id": self._recording.meta.id,
+                        "start": segment.start,
+                        "end": segment.end,
+                        "text": segment.text,
+                        "final": False,
+                    }
+                )
