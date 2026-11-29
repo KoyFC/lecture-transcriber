@@ -46,4 +46,6 @@ ApplicationWindow {
             }
         }
     }
+
+    SetupWizard {}
 }

@@ -21,6 +21,7 @@ All notable changes to Lecture Transcriber are written here, newest version firs
 - The window records: a Record/Stop button, a level meter, the live text as it is transcribed, the engine state, and the progress of the final pass.
 - The window imports an audio or video file with an Import button and exports the open transcript as txt, md or srt with an Export button (the file name's extension picks the format).
 - A settings page chooses the microphone, the language, the model (a model that is not installed is downloaded first, with progress) and the device (auto, GPU or CPU).
+- On first run (or when the engine or the chosen model is missing) a wizard asks for the language and whether speed, balance or accuracy matters more, suggests a model (`tiny`, `small` or `large-v3-turbo`; `tiny.en` for English), and downloads the engine and the model with progress. Accuracy is meant for computers with a dedicated GPU: larger models have not been measured on the CPU, and `small` already needs about 0.13 times real time on a 16-core one.
 
 ### Changed
 - The window no longer runs the core command line: it starts the core daemon as a child process and talks to it, and closing the window makes the daemon save a recording in progress. The prototype's "Transcribe sample" button is gone; the window now only shows whether the core is ready.
