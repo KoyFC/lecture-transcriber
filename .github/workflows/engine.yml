@@ -4,7 +4,8 @@ name: Engine Binaries
 # with CPU, Vulkan and CUDA backends.
 # - A push to main that touches the engine files only builds and keeps the results as artifacts.
 # - Publishing is manual: Actions > Engine Binaries > Run workflow (branch main) and enter a
-#   version such as 1.0.0. Leave it empty to only build, without publishing (test run).
+#   version such as 0.1.0. Its section of CHANGELOG.md becomes the body of the draft release.
+#   Leave the version empty to only build, without publishing (test run).
 run-name: ${{ inputs.version && format('Engine {0}', inputs.version) || 'Engine Binaries' }}
 
 on:
@@ -13,6 +14,7 @@ on:
     paths:
       - "engine/**"
       - "tools/build_engine.py"
+      - "tools/release_notes.py"
       - ".github/workflows/engine.yml"
   workflow_dispatch:
     inputs:
@@ -47,7 +49,8 @@ jobs:
             version="${REQUESTED_VERSION#v}"
             [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Invalid version: $REQUESTED_VERSION (use X.Y.Z)" >&2; exit 1; }
             [[ "$GITHUB_REF" == refs/heads/main ]] || { echo "Versions are published from main" >&2; exit 1; }
-            tag="engine-v$version"
+            tag="v$version"
+            python tools/release_notes.py "$version" > /dev/null  # fails when CHANGELOG.md has no section
             git fetch --tags --quiet
             if git rev-parse --verify --quiet "refs/tags/$tag" >/dev/null; then echo "Tag $tag already exists" >&2; exit 1; fi
           fi
@@ -148,6 +151,7 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           path: assets
@@ -156,11 +160,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.prepare.outputs.tag }}
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           (cd assets && sha256sum whisper-server-* > SHA256SUMS)
+          python tools/release_notes.py "$VERSION" > notes.md
           gh release create "$TAG" assets/* \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
-            --title "Engine ${TAG#engine-v}" \
-            --notes "whisper-server builds for CPU, Vulkan and CUDA. See SHA256SUMS." \
+            --title "Lecture Transcriber $VERSION" \
+            --notes-file notes.md \
             --draft
