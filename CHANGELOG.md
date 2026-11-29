@@ -9,6 +9,10 @@ All notable changes to Lecture Transcriber are written here, newest version firs
 
 ## vX.Y.Z
 
+### Added
+- `lecture-transcriber-core record` records from the microphone (or plays a WAV as one with `--input`) and transcribes live in chunks cut at pauses, each one continuing from the text before it. When the recording ends a second, more careful pass transcribes all of it. Recordings are saved in one folder each in the user data folder; the audio is written to disk as it arrives, so a slow or crashed engine never loses audio, and the engine is restarted if it dies or hangs.
+- Silences are skipped with the Silero voice activity detector (a small model in the catalog), and the tags and stock phrases Whisper writes for silence (`[BLANK_AUDIO]`, "Thank you for watching") are dropped. A measurement on lecture-like audio showed that the engine's own confidence values do not tell these apart from speech; see `docs/measurements.md`.
+
 ## v0.1.0 - 2026-11-29
 
 ### Added

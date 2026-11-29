@@ -7,16 +7,17 @@ failed engine never costs audio and memory does not grow with the length of the 
 import math
 import queue
 import threading
-from collections.abc import Callable
+import wave
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
-from lecture_transcriber_core.audio import SAMPLE_RATE, Samples
+from lecture_transcriber_core.audio import BLOCK_SAMPLES, SAMPLE_RATE, Samples
 from lecture_transcriber_core.audio.capture import AudioSource, MicSource
 from lecture_transcriber_core.audio.wav_writer import HEADER_SIZE, WavWriter
-from lecture_transcriber_core.engine.client import InferenceOptions
+from lecture_transcriber_core.engine.client import InferenceOptions, Segment
 from lecture_transcriber_core.engine.errors import EngineError
 from lecture_transcriber_core.engine.process import EngineProcess
 from lecture_transcriber_core.recordings import Recording
@@ -48,6 +49,17 @@ def level_db(block: Samples) -> float:
 def open_microphone(recording: Recording, device: str | None) -> MicSource:
     """Open a microphone that notes in ``recording`` any stretch it could not capture."""
     return MicSource(device, lambda start_s, end_s: recording.meta.gaps.append((start_s, end_s)))
+
+
+def _segment_event(recording: Recording, segment: Segment, final: bool) -> dict[str, Any]:
+    return {
+        "event": "segment",
+        "id": recording.meta.id,
+        "start": segment.start,
+        "end": segment.end,
+        "text": segment.text,
+        "final": final,
+    }
 
 
 class LiveRecording:
@@ -137,13 +149,50 @@ class LiveRecording:
                 continue
             self._recording.append_live(start_s, end_s, segments)
             for segment in segments:
-                self._on_event(
-                    {
-                        "event": "segment",
-                        "id": self._recording.meta.id,
-                        "start": segment.start,
-                        "end": segment.end,
-                        "text": segment.text,
-                        "final": False,
-                    }
-                )
+                self._on_event(_segment_event(self._recording, segment, final=False))
+
+
+def _chunks_of(wav_path: Path) -> Iterator[Chunk]:
+    chunker = Chunker()
+    with wave.open(str(wav_path)) as wav:
+        while block := wav.readframes(BLOCK_SAMPLES):
+            yield from chunker.push(np.frombuffer(block, dtype=np.int16))
+    if tail := chunker.finish():
+        yield tail
+
+
+def final_pass(
+    recording: Recording,
+    make_engine: Callable[[], EngineProcess],
+    language: str,
+    on_event: EventCallback,
+) -> None:
+    """Transcribe the whole recording again, more carefully than the live pass could.
+
+    On success the transcript is saved and the recording is "done"; if the engine cannot be
+    kept running the recording is marked "failed" (its audio is untouched) and the error is raised.
+    """
+    supervisor = EngineSupervisor(
+        make_engine, lambda state: on_event({"event": "engine", "state": state})
+    )
+    options = InferenceOptions(language, vad=True, beam_size=5, temperature_inc=0.2)
+    transcriber = ChunkTranscriber(supervisor, options)
+    meta = recording.meta
+    segments: list[Segment] = []
+    try:
+        for chunk in _chunks_of(recording.wav_path):
+            audio = read_samples(recording.wav_path, chunk)
+            for segment in transcriber.transcribe(audio, chunk.start / SAMPLE_RATE):
+                segments.append(segment)
+                on_event(_segment_event(recording, segment, final=True))
+            progress = {"event": "progress", "id": meta.id, "stage": "final"}
+            on_event({**progress, "done": chunk.end / SAMPLE_RATE, "total": meta.duration_s})
+    except EngineError as exc:
+        meta.status, meta.error = "failed", str(exc)
+        recording.save_meta()
+        raise
+    finally:
+        supervisor.close()
+    recording.write_transcript(segments)
+    meta.status, meta.error = "done", None
+    recording.save_meta()

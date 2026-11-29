@@ -1,17 +1,23 @@
 """Command line entry point of the core package."""
 
 import argparse
+import contextlib
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from functools import partial
 from pathlib import Path
+from typing import Any
 
 from lecture_transcriber_core import __version__
+from lecture_transcriber_core.audio.capture import FileSource
 from lecture_transcriber_core.download import DownloadError
 from lecture_transcriber_core.engine.client import InferenceOptions
 from lecture_transcriber_core.engine.errors import EngineError
 from lecture_transcriber_core.engine.locate import find_whisper_server
 from lecture_transcriber_core.engine.process import EngineProcess
-from lecture_transcriber_core.models import ModelStore, UnknownModelError
+from lecture_transcriber_core.models import VAD_MODEL, ModelStore, UnknownModelError
+from lecture_transcriber_core.recorder import LiveRecording, final_pass, open_microphone
+from lecture_transcriber_core.recordings import RecordingStore
 from lecture_transcriber_core.remote_file import VerificationError
 
 USER_ERRORS = (UnknownModelError, DownloadError, VerificationError, EngineError, OSError)
@@ -40,6 +46,50 @@ def _transcribe(args: argparse.Namespace) -> None:
         print(engine.transcribe(args.audio, InferenceOptions(args.language)).text)
 
 
+def _print_event(event: dict[str, Any]) -> None:
+    match event["event"]:
+        case "segment" if not event["final"]:
+            minutes, seconds = divmod(int(event["start"]), 60)
+            print(f"[{minutes:02d}:{seconds:02d}] {event['text']}", file=sys.stderr, flush=True)
+        case "progress":
+            print(f"\rfinal pass {event['done'] / event['total']:4.0%}", end="", file=sys.stderr)
+        case "engine" | "error":
+            print(f"{event['event']}: {event.get('state') or event['message']}", file=sys.stderr)
+        case _:
+            pass
+
+
+def _engine_factory(model_name: str, variant: str) -> Callable[[], EngineProcess]:
+    store = ModelStore.default()
+    model = store.ensure_installed(model_name, _progress)
+    vad_model = store.ensure_installed(VAD_MODEL, _progress)
+    command = [str(find_whisper_server(variant))]
+    return partial(EngineProcess, command, model, extra_args=["--vad-model", str(vad_model)])
+
+
+def _record(args: argparse.Namespace) -> None:
+    make_engine = _engine_factory(args.model, args.variant)
+    recording = RecordingStore.default().create(args.title, "mic")
+    recording.meta.language, recording.meta.model, recording.meta.device = (
+        args.language,
+        args.model,
+        args.variant,
+    )
+    recording.save_meta()
+    if args.input:
+        source = FileSource(args.input, args.speed)
+    else:
+        source = open_microphone(recording, args.microphone)
+    live = LiveRecording(source, recording, make_engine, args.language, _print_event)
+    live.start()
+    with contextlib.suppress(KeyboardInterrupt):  # Ctrl+C is how a recording is ended
+        live.wait(args.seconds)
+    live.stop(drain=args.input is not None)
+    final_pass(recording, make_engine, args.language, _print_event)
+    print(file=sys.stderr)
+    print(" ".join(segment.text for segment in recording.segments()))
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build the argument parser."""
     parser = argparse.ArgumentParser(prog="lecture-transcriber-core")
@@ -60,6 +110,17 @@ def build_parser() -> argparse.ArgumentParser:
     transcribe.add_argument("--variant", choices=["cpu", "vulkan", "cuda"], default="cpu")
     transcribe.add_argument("--language", default="auto", help='language code, or "auto"')
     transcribe.set_defaults(run=_transcribe)
+
+    record = commands.add_parser("record", help="record from the microphone and transcribe")
+    record.add_argument("--title", default="Recording")
+    record.add_argument("--model", required=True, help="catalog model name, e.g. small")
+    record.add_argument("--variant", choices=["cpu", "vulkan", "cuda"], default="cpu")
+    record.add_argument("--language", default="auto", help='language code, or "auto"')
+    record.add_argument("--microphone", help="input device name (default: the system default)")
+    record.add_argument("--seconds", type=float, help="stop after this long (default: Ctrl+C)")
+    record.add_argument("--input", type=Path, help="play this WAV instead of using a microphone")
+    record.add_argument("--speed", type=float, default=1.0, help="playback speed of --input")
+    record.set_defaults(run=_record)
     return parser
 
 

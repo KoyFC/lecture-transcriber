@@ -11,8 +11,9 @@ import pytest
 
 from lecture_transcriber_core.audio import SAMPLE_RATE
 from lecture_transcriber_core.audio.capture import FileSource
+from lecture_transcriber_core.engine.errors import EngineUnavailableError
 from lecture_transcriber_core.engine.process import EngineProcess
-from lecture_transcriber_core.recorder import LiveRecording, level_db, read_samples
+from lecture_transcriber_core.recorder import LiveRecording, final_pass, level_db, read_samples
 from lecture_transcriber_core.recordings import Recording, RecordingStore
 from lecture_transcriber_core.transcription.chunker import Chunk
 
@@ -106,3 +107,37 @@ def test_read_samples_returns_the_requested_range(tmp_path: Path, audio_file: Pa
 def test_level_is_in_decibels_relative_to_full_scale() -> None:
     assert level_db(np.zeros(100, dtype=np.int16)) == -90.0
     assert level_db(np.full(100, 16384, dtype=np.int16)) == pytest.approx(-6.02, abs=0.01)
+
+
+def test_final_pass_saves_the_transcript_and_marks_the_recording_done(
+    tmp_path: Path, audio_file: Path
+) -> None:
+    recording, _ = _record(tmp_path, audio_file)
+    events: list[dict[str, Any]] = []
+
+    final_pass(
+        recording, partial(EngineProcess, FAKE_SERVER, tmp_path / "m.bin"), "en", events.append
+    )
+
+    saved = Recording(recording.folder)
+    assert saved.meta.status == "done"
+    assert [s.text for s in saved.segments()] == ["Hello world."] * 3
+    progress = [e for e in events if e["event"] == "progress"]
+    assert progress[-1]["done"] == progress[-1]["total"] == SECONDS
+    assert all(e["final"] for e in events if e["event"] == "segment")
+
+
+def test_final_pass_marks_the_recording_failed_when_the_engine_is_dead(
+    tmp_path: Path, audio_file: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    recording, _ = _record(tmp_path, audio_file)
+    monkeypatch.setenv("FAKE_COUNT_FILE", str(tmp_path / "count2"))
+    monkeypatch.setenv("FAKE_CRASH_REQUESTS", "1,2,3,4,5,6")
+
+    with pytest.raises(EngineUnavailableError):
+        final_pass(recording, partial(EngineProcess, FAKE_SERVER, tmp_path / "m.bin"), "en", print)
+
+    saved = Recording(recording.folder)
+    assert saved.meta.status == "failed"
+    assert saved.meta.error
+    assert saved.wav_path.exists()

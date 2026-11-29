@@ -10,6 +10,9 @@ from lecture_transcriber_core.download import Downloader, ProgressCallback
 from lecture_transcriber_core.paths import models_dir
 from lecture_transcriber_core.remote_file import RemoteFile
 
+VAD_MODEL = "silero-v5.1.2"
+"""The voice activity detection model every transcription uses to skip silences."""
+
 
 class UnknownModelError(KeyError):
     """The requested model name is not in the catalog."""
