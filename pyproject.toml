@@ -7,6 +7,9 @@ dependencies = []
 
 [tool.uv]
 package = false
+# Always use a Python installed by uv. The Microsoft Store Python does not search PATH for DLLs,
+# so PySide6's QML plugins cannot find the Qt libraries with it.
+python-preference = "only-managed"
 
 [tool.uv.workspace]
 members = ["packages/*"]
