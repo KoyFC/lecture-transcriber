@@ -240,6 +240,26 @@ def test_the_list_can_be_filtered_and_colors_turned_off(
     assert (plain["subject_name"], plain["subject_color"]) == ("Physics", None)
 
 
+def test_search_finds_transcribed_words_and_can_be_limited_to_a_subject(
+    harness: Harness, audio_file: Path
+) -> None:
+    harness.call("settings.set", model="small", language="en", device="cpu")
+    subject = harness.call("subjects.create", name="Physics", color="#112233")["result"]
+    mine = harness.call("import", path=str(audio_file), subject=subject["id"])["result"]["id"]
+    harness.wait_for_status("done")
+    harness.call("import", path=str(audio_file))
+    harness.wait_for_status("done")
+    text = harness.call("recording.get", id=mine)["result"]["segments"][0]["text"]
+    word = text.split()[0].strip(".,")
+    everywhere = harness.call("search", query=word.upper())["result"]
+    assert len(everywhere) >= 2
+    limited = harness.call("search", query=word, subject=subject["id"])["result"]
+    assert {hit["id"] for hit in limited} == {mine}
+    assert limited[0]["subject_color"] == "#112233"
+    assert "\x02" in limited[0]["text"]
+    assert harness.call("search", query="  ")["result"] == []
+
+
 def test_export_writes_the_transcript(harness: Harness, tmp_path: Path) -> None:
     harness.call("settings.set", model="small", language="en", device="cpu")
     recording_id = harness.call("record.start")["result"]["id"]

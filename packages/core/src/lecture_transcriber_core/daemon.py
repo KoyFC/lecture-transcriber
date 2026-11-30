@@ -181,6 +181,24 @@ class Daemon:
         show = self._settings.subject_colors
         return {s.id: (s.name, s.color if show else None) for s in self._subjects.subjects()}
 
+    def _cmd_search(self, query: str, subject: str | None = None) -> list[dict[str, Any]]:
+        titles = {meta.id: meta for meta in self._index.recordings()}
+        known = self._subject_looks()
+        results: list[dict[str, Any]] = []
+        for hit in self._index.search(query, subject):
+            meta = titles[hit.recording_id]
+            results.append(
+                {
+                    "id": hit.recording_id,
+                    "title": meta.title,
+                    "subject_color": known.get(meta.subject or "", (None, None))[1],
+                    "start": hit.start,
+                    "end": hit.end,
+                    "text": hit.text,
+                }
+            )
+        return results
+
     def _recording(self, recording_id: str) -> Recording:
         """Return the recording; one that is being written must be the same object everywhere."""
         return self._busy.get(recording_id) or self._recordings.get(recording_id)

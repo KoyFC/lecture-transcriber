@@ -11,6 +11,7 @@ All notable changes to Lecture Transcriber are written here, newest version firs
 
 ### Added
 - Subjects: named groups with a color (black when created, or none) that recordings are assigned to, by hand, when they start or are imported or later, even while they are still being transcribed. They are kept in `subjects.json` in the user data folder and in a `subject` field of each recording's `recording.json`. The daemon has `subjects.list`, `subjects.create`, `subjects.update` and `subjects.delete`, `recording.set_subject`, a `subject` argument for `record.start`, `import` and `recordings.list`, and a `subject_colors` setting that turns every color off. Deleting a subject leaves its recordings without one.
+- Search across all transcripts: the daemon's `search` command finds the segments that contain every word typed (the last one may be unfinished), ignoring case and accents, best matches first, at most 100, with the matched words marked, optionally within one subject. The text of a recording is searchable once it has stopped recording.
 
 ### Changed
 - The list of recordings comes from a SQLite index (`index.sqlite3` in the user data folder) instead of reading every recording folder. The folders stay the source of truth: the index is brought up to date when the daemon starts and is made again by itself if it is deleted, damaged or from another version, so deleting it is always safe.
