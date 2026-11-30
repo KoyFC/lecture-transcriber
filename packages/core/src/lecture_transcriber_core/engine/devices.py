@@ -1,7 +1,9 @@
 """Finding out which Vulkan and CUDA devices the engine can use."""
 
+import platform
 import re
 from dataclasses import dataclass
+from pathlib import Path
 
 _DEVICE_LINE = re.compile(r"^ggml_vulkan: (\d+) = (.+?) \| uma: (\d)", re.MULTILINE)
 _CUDA_LINE = re.compile(r"^\s*Device (\d+): (.+?), compute capability", re.MULTILINE)
@@ -34,3 +36,10 @@ def parse_vulkan_devices(log: str) -> list[VulkanDevice]:
 def parse_cuda_devices(log: str) -> list[CudaDevice]:
     """Read the devices from the start of a CUDA whisper-server's log."""
     return [CudaDevice(int(index), name) for index, name in _CUDA_LINE.findall(log)]
+
+
+def has_intel_cpu() -> bool:
+    """Whether the processor is an Intel one, which OpenVINO can run the encoder on."""
+    cpuinfo = Path("/proc/cpuinfo")
+    text = cpuinfo.read_text() if cpuinfo.is_file() else platform.processor()
+    return "intel" in text.lower()

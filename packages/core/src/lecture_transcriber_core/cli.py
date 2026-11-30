@@ -14,7 +14,12 @@ from lecture_transcriber_core.audio.capture import FileSource
 from lecture_transcriber_core.download import DownloadError
 from lecture_transcriber_core.engine.client import InferenceOptions
 from lecture_transcriber_core.engine.errors import EngineError
-from lecture_transcriber_core.engine.launch import DEVICES, EngineLaunch, prepare_engine
+from lecture_transcriber_core.engine.launch import (
+    DEVICES,
+    OPTIONAL_VARIANTS,
+    EngineLaunch,
+    prepare_engine,
+)
 from lecture_transcriber_core.engine.locate import find_whisper_server
 from lecture_transcriber_core.engine.process import EngineProcess
 from lecture_transcriber_core.engines import ensure_whisper_server
@@ -76,13 +81,18 @@ def _print_event(event: dict[str, Any]) -> None:
             pass
 
 
+def _command_for(variant: str) -> list[str]:
+    """Download the common builds; use the optional ones (cuda, openvino) only if installed."""
+    if variant in OPTIONAL_VARIANTS:
+        return [str(find_whisper_server(variant))]
+    return [str(ensure_whisper_server(variant, _progress))]
+
+
 def _engine_launch(model_name: str, device: str) -> EngineLaunch:
     store = ModelStore.default()
     model = store.ensure_installed(model_name, _progress)
     vad_model = store.ensure_installed(VAD_MODEL, _progress)
-    return prepare_engine(
-        device, model, vad_model, lambda variant: [str(ensure_whisper_server(variant, _progress))]
-    )
+    return prepare_engine(device, model, vad_model, _command_for)
 
 
 def _new_recording(args: argparse.Namespace, source: str, launch: EngineLaunch) -> Recording:
