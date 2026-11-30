@@ -16,9 +16,15 @@ Page {
     }
 
     footer: ToolBar {
-        Button {
-            text: "Export"
-            onClicked: exportDialog.open()
+        RowLayout {
+            Button {
+                text: "Export"
+                onClicked: exportDialog.open()
+            }
+            SubjectBox {
+                subjectId: transcript.subject
+                onPicked: id => transcript.setSubject(id)
+            }
         }
     }
 

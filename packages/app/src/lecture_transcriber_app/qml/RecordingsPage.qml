@@ -6,6 +6,7 @@ import QtQuick.Dialogs
 Page {
     id: page
     signal opened(string recordingId)
+    property string subjectId: ""  // the subject new recordings get
     title: "Recordings"
 
     ColumnLayout {
@@ -61,7 +62,11 @@ Page {
             Layout.margins: 8
             Button {
                 text: recorder.recording ? "Stop" : "Record"
-                onClicked: recorder.recording ? recorder.stop() : recorder.start("Recording")
+                onClicked: recorder.recording ? recorder.stop() : recorder.start("Recording", page.subjectId)
+            }
+            SubjectBox {
+                subjectId: page.subjectId
+                onPicked: id => page.subjectId = id
             }
             Button {
                 text: "Import"
@@ -86,6 +91,6 @@ Page {
     FileDialog {
         id: importDialog
         title: "Import audio or video"
-        onAccepted: actions.importFile(selectedFile)
+        onAccepted: actions.importFile(selectedFile, page.subjectId)
     }
 }

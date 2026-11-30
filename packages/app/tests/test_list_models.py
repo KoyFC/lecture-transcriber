@@ -23,6 +23,9 @@ META = {
     "created": "2026-12-01T09:30:00",
     "duration_s": 3725.0,
     "status": "done",
+    "subject": None,
+    "subject_name": None,
+    "subject_color": None,
 }
 ANSWERS = {
     "recordings.list": [META],
@@ -30,7 +33,7 @@ ANSWERS = {
 }
 SCRIPT = (
     "import sys, json\n"
-    f"answers = {json.dumps(ANSWERS)}\n"
+    f"answers = json.loads({json.dumps(ANSWERS)!r})\n"
     "for line in sys.stdin:\n"
     "    r = json.loads(line)\n"
     "    result = answers.get(r['cmd'])\n"
@@ -102,7 +105,9 @@ def test_the_window_loads_with_the_models(qt_app: QGuiApplication) -> None:
     assert warnings == []
 
 
-@pytest.mark.parametrize("page", ["RecordingsPage", "RecordingPage", "SettingsPage"])
+@pytest.mark.parametrize(
+    "page", ["RecordingsPage", "RecordingPage", "SettingsPage", "SubjectsPage"]
+)
 def test_every_page_loads_without_qml_warnings(qt_app: QGuiApplication, page: str) -> None:
     QQuickStyle.setStyle("Basic")
     core = CoreClient([sys.executable, "-c", SCRIPT])
@@ -117,3 +122,15 @@ def test_every_page_loads_without_qml_warnings(qt_app: QGuiApplication, page: st
     QCoreApplication.processEvents()
     assert item is not None, component.errorString()
     assert warnings == []
+
+
+def test_the_subject_of_the_open_recording_can_be_changed(qt_app: QGuiApplication) -> None:
+    core = CoreClient([sys.executable, "-c", SCRIPT])
+    transcript = TranscriptModel(core)
+    core.start()
+    transcript.open("r1")
+    wait_until(lambda: transcript.recordingId == "r1")
+    assert transcript.subject == ""
+    transcript.setSubject("s1")
+    wait_until(lambda: transcript.subject == "s1")
+    core.shutdown()

@@ -48,9 +48,11 @@ class RecorderController(QObject):
     def message(self) -> str:
         return self._message
 
-    @Slot(str)
-    def start(self, title: str) -> None:
-        self._core.call("record.start", {"title": title}, self._on_started)
+    @Slot(str, str)
+    def start(self, title: str, subject: str) -> None:
+        """Start recording; ``subject`` is a subject id, or empty for none."""
+        args = {"title": title, **({"subject": subject} if subject else {})}
+        self._core.call("record.start", args, self._on_started)
 
     @Slot()
     def stop(self) -> None:

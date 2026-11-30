@@ -91,12 +91,31 @@ class TranscriptModel(RowsModel):
 
     titleChanged = Signal()
     recordingIdChanged = Signal()
+    subjectChanged = Signal()
 
     def __init__(self, core: CoreClient) -> None:
         super().__init__(["time", "text"], core)
         self._core = core
         self._title = ""
         self._recording_id = ""
+        self._subject = ""
+
+    @Property(str, notify=subjectChanged)  # type: ignore[arg-type]
+    def subject(self) -> str:
+        """The id of the open recording's subject (empty for none)."""
+        return self._subject
+
+    @Slot(str)
+    def setSubject(self, subject: str) -> None:
+        args = {"id": self._recording_id, "subject": subject or None}
+        self._core.call(
+            "recording.set_subject", args, lambda reply: self._on_subject(reply, subject)
+        )
+
+    def _on_subject(self, reply: dict[str, Any], subject: str) -> None:
+        if reply["ok"]:
+            self._subject = subject
+            self.subjectChanged.emit()
 
     @Property(str, notify=recordingIdChanged)  # type: ignore[arg-type]
     def recordingId(self) -> str:
@@ -115,8 +134,10 @@ class TranscriptModel(RowsModel):
             return
         meta = reply["result"]["meta"]
         self._title, self._recording_id = meta["title"], meta["id"]
+        self._subject = meta["subject"] or ""
         self.titleChanged.emit()
         self.recordingIdChanged.emit()
+        self.subjectChanged.emit()
         self.set_rows(
             [
                 {"time": clock(segment["start"]), "text": segment["text"]}

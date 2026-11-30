@@ -22,6 +22,11 @@ ApplicationWindow {
                 font.bold: true
             }
             ToolButton {
+                text: "Subjects"
+                visible: stack.depth === 1
+                onClicked: stack.push("SubjectsPage.qml")
+            }
+            ToolButton {
                 text: "Settings"
                 visible: stack.depth === 1
                 onClicked: stack.push("SettingsPage.qml")

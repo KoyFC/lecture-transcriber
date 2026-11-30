@@ -54,6 +54,22 @@ def test_export_sends_the_format_of_the_file_name(qt_app: QGuiApplication, tmp_p
     core.shutdown()
 
 
+def test_import_sends_the_subject_only_when_there_is_one(
+    qt_app: QGuiApplication, tmp_path: Path
+) -> None:
+    requests = tmp_path / "requests"
+    core = CoreClient([sys.executable, "-c", SCRIPT, str(requests)])
+    actions = Actions(core)
+    core.start()
+    actions.importFile(QUrl.fromLocalFile(str(tmp_path / "a.wav")), "")
+    actions.importFile(QUrl.fromLocalFile(str(tmp_path / "b.wav")), "s1")
+    wait_until(lambda: requests.exists() and requests.read_text().count("\n") == 3)
+    sent = [json.loads(line)["args"] for line in requests.read_text().splitlines()[1:]]
+    assert "subject" not in sent[0]
+    assert sent[1]["subject"] == "s1"
+    core.shutdown()
+
+
 def test_an_unknown_extension_is_not_sent(qt_app: QGuiApplication, tmp_path: Path) -> None:
     core = CoreClient([sys.executable, "-c", SCRIPT, str(tmp_path / "requests")])
     actions = Actions(core)
@@ -65,6 +81,6 @@ def test_a_refused_import_shows_the_reason(qt_app: QGuiApplication, tmp_path: Pa
     core = CoreClient([sys.executable, "-c", SCRIPT, str(tmp_path / "requests")])
     actions = Actions(core)
     core.start()
-    actions.importFile(QUrl.fromLocalFile(str(tmp_path / "lecture.mp3")))
+    actions.importFile(QUrl.fromLocalFile(str(tmp_path / "lecture.mp3")), "")
     wait_until(lambda: actions.message == "not installed")
     core.shutdown()

@@ -50,6 +50,13 @@ Page {
             onActivated: index => settings.choose("device", model[index])
         }
 
+        CheckBox {
+            Layout.columnSpan: 2
+            text: "Show subject colors"
+            checked: settings.values.subject_colors !== false
+            onToggled: settings.choose("subject_colors", checked)
+        }
+
         ProgressBar {
             Layout.columnSpan: 2
             Layout.fillWidth: true

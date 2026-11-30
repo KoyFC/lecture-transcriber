@@ -51,7 +51,7 @@ def test_it_follows_a_recording_from_start_to_final_pass(qt_app: QGuiApplication
     core = CoreClient([sys.executable, "-c", SCRIPT])
     recorder = RecorderController(core)
     core.start()
-    recorder.start("Class")
+    recorder.start("Class", "")
     wait_until(lambda: recorder.liveText == "Hello ")  # the other recording's text is ignored
     assert recorder.recording
     assert recorder.engineState == "ready"
@@ -67,7 +67,7 @@ def test_a_refused_start_shows_the_reason(qt_app: QGuiApplication) -> None:
     core = CoreClient([sys.executable, "-c", SCRIPT])
     recorder = RecorderController(core)
     core.start()
-    recorder.start("fail")
+    recorder.start("fail", "")
     wait_until(lambda: recorder.message == "no model")
     assert not recorder.recording
     core.shutdown()
