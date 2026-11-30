@@ -155,7 +155,7 @@ jobs:
           foreach ($archive in $archives) {
             $zip = Split-Path $archive -Leaf
             curl.exe -fsSL -o $zip "$base/$archive"
-            7z x $zip -ocuda-unpacked -y | Out-Null
+            7z x $zip "-ocuda-unpacked" -y | Out-Null
             Copy-Item "cuda-unpacked\$($zip -replace '\.zip$')\*" $root -Recurse -Force
           }
           "CUDA_PATH=$root" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
@@ -180,7 +180,7 @@ jobs:
           $name = "openvino_toolkit_windows_${env:OPENVINO_VERSION}.${env:OPENVINO_BUILD}_x86_64"
           Invoke-WebRequest "https://storage.openvinotoolkit.org/repositories/openvino/packages/${env:OPENVINO_VERSION}/windows/$name.zip" -OutFile "$name.zip"
           if ((Get-FileHash "$name.zip" -Algorithm SHA256).Hash -ne $env:OPENVINO_WINDOWS_SHA256) { throw "OpenVINO checksum mismatch" }
-          7z x "$name.zip" -o. -y | Out-Null
+          7z x "$name.zip" "-o$PWD" -y | Out-Null
           $root = Join-Path $PWD $name
           "INTEL_OPENVINO_DIR=$root" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
           "OpenVINO_DIR=$root\runtime\cmake" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
