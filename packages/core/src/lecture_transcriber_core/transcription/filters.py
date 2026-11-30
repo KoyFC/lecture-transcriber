@@ -1,4 +1,4 @@
-"""Recognising what Whisper writes when there is no speech, and building the prompt from the rest.
+"""Recognizing what Whisper writes when there is no speech, and building the prompt from the rest.
 
 The engine's own confidence fields (``no_speech_prob``, ``avg_logprob``) do not separate
 hallucinations from speech (see docs/measurements.md), so this looks at the text itself.
@@ -35,7 +35,7 @@ _PHRASES = {
 _ANY_LANGUAGE = ("amara org",)  # phrases are matched after punctuation is removed
 
 
-def _normalised(text: str) -> str:
+def _normalized(text: str) -> str:
     return " ".join(_NOT_WORD.sub(" ", text.lower()).split())
 
 
@@ -50,15 +50,15 @@ def is_hallucination(text: str, recent: Sequence[str], language: str) -> bool:
 
     ``recent`` holds the segments kept just before this one, oldest first.
     """
-    normalised = _normalised(text)
-    if not normalised or _NON_SPEECH_TAGS.fullmatch(text):
+    normalized = _normalized(text)
+    if not normalized or _NON_SPEECH_TAGS.fullmatch(text):
         return True
-    if any(phrase in normalised for phrase in (*_PHRASES.get(language, ()), *_ANY_LANGUAGE)):
+    if any(phrase in normalized for phrase in (*_PHRASES.get(language, ()), *_ANY_LANGUAGE)):
         return True
     if len(text) >= _MIN_CHARS_FOR_RATIO and compression_ratio(text) > _MAX_COMPRESSION_RATIO:
         return True
-    repeats = normalised in {_normalised(r) for r in recent[-_RECENT_TO_COMPARE:]}
-    return repeats and len(normalised.split()) >= _MIN_WORDS_TO_CALL_A_REPEAT
+    repeats = normalized in {_normalized(r) for r in recent[-_RECENT_TO_COMPARE:]}
+    return repeats and len(normalized.split()) >= _MIN_WORDS_TO_CALL_A_REPEAT
 
 
 def prompt_tail(texts: Iterable[str], max_chars: int = 600) -> str:

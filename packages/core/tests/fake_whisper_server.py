@@ -1,4 +1,4 @@
-"""A stand-in for whisper-server used by the engine tests (behaviour is set by environment)."""
+"""A stand-in for whisper-server used by the engine tests (behavior is set by environment)."""
 
 import json
 import os

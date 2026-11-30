@@ -223,9 +223,7 @@ def test_deleting_a_subject_frees_its_recordings(harness: Harness, audio_file: P
     assert on_disk.meta.subject is None
 
 
-def test_the_list_can_be_filtered_and_colors_turned_off(
-    harness: Harness, audio_file: Path
-) -> None:
+def test_the_list_can_be_filtered_and_colors_turned_off(harness: Harness, audio_file: Path) -> None:
     harness.call("settings.set", model="small", language="en", device="cpu")
     subject = harness.call("subjects.create", name="Physics", color="#112233")["result"]
     harness.call("import", path=str(audio_file), subject=subject["id"])
