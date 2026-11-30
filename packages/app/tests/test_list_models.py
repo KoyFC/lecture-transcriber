@@ -73,6 +73,8 @@ def test_recordings_are_listed_and_reloaded_when_one_changes(qt_app: QGuiApplica
     first = recordings.index(0, 0)
     names = roles(recordings)
     assert recordings.data(first, names["title"]) == "Physics"
+    assert recordings.data(first, names["subjectName"]) == ""
+    assert recordings.data(first, names["subjectColor"]) == ""
     assert recordings.data(first, names["created"]) == "2026-12-01 09:30"
     assert recordings.data(first, names["duration"]) == "1:02:05"
     core.shutdown()
@@ -133,4 +135,25 @@ def test_the_subject_of_the_open_recording_can_be_changed(qt_app: QGuiApplicatio
     assert transcript.subject == ""
     transcript.setSubject("s1")
     wait_until(lambda: transcript.subject == "s1")
+    core.shutdown()
+
+
+def test_the_list_can_be_limited_to_one_subject(qt_app: QGuiApplication) -> None:
+    script = (
+        "import sys, json\n"
+        f"meta = json.loads({json.dumps(META)!r})\n"
+        "for line in sys.stdin:\n"
+        "    r = json.loads(line)\n"
+        "    rows = [meta] if r['args'].get('subject') == 's1' else [meta, meta]\n"
+        "    result = rows if r['cmd'] == 'recordings.list' else None\n"
+        "    print(json.dumps({'id': r['id'], 'ok': True, 'result': result}), flush=True)\n"
+    )
+    core = CoreClient([sys.executable, "-c", script])
+    recordings = RecordingsModel(core)
+    core.start()
+    wait_until(lambda: recordings.rowCount() == 2)
+    recordings.setFilter("s1")
+    wait_until(lambda: recordings.rowCount() == 1)
+    recordings.setFilter("")
+    wait_until(lambda: recordings.rowCount() == 2)
     core.shutdown()

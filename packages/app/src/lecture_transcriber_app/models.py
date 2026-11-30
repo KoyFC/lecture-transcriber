@@ -58,14 +58,24 @@ class RecordingsModel(RowsModel):
     """The recordings, most recent first; it reloads when one changes status."""
 
     def __init__(self, core: CoreClient) -> None:
-        super().__init__(["id", "title", "created", "duration", "status"], core)
+        super().__init__(
+            ["id", "title", "created", "duration", "status", "subjectName", "subjectColor"], core
+        )
         self._core = core
+        self._subject = ""  # only the recordings of this subject; empty for all
         core.eventReceived.connect(self._on_event)
         core.ready.connect(self.refresh)
 
     @Slot()
     def refresh(self) -> None:
-        self._core.call("recordings.list", {}, self._on_list)
+        args = {"subject": self._subject} if self._subject else {}
+        self._core.call("recordings.list", args, self._on_list)
+
+    @Slot(str)
+    def setFilter(self, subject: str) -> None:
+        """Show only the recordings of the subject with this id, or all if it is empty."""
+        self._subject = subject
+        self.refresh()
 
     def _on_list(self, reply: dict[str, Any]) -> None:
         if reply["ok"]:
@@ -83,6 +93,8 @@ class RecordingsModel(RowsModel):
             "created": meta["created"][:16].replace("T", " "),
             "duration": clock(meta["duration_s"]),
             "status": meta["status"],
+            "subjectName": meta["subject_name"] or "",
+            "subjectColor": meta["subject_color"] or "",
         }
 
 

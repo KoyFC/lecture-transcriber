@@ -12,6 +12,12 @@ Page {
     ColumnLayout {
         anchors.fill: parent
 
+        SubjectBox {
+            Layout.margins: 8
+            emptyName: "All subjects"
+            onPicked: id => recordings.setFilter(id)
+        }
+
         ListView {
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -28,11 +34,17 @@ Page {
                 width: ListView.view.width
                 onClicked: page.opened(model.id)
                 contentItem: RowLayout {
+                    Rectangle {
+                        visible: model.subjectColor !== ""
+                        width: 10; height: 10; radius: 5
+                        color: model.subjectColor
+                    }
                     Label {
                         Layout.fillWidth: true
                         text: model.title
                         elide: Text.ElideRight
                     }
+                    Label { text: model.subjectName; opacity: 0.6 }
                     Label { text: model.created; opacity: 0.6 }
                     Label { text: model.duration; opacity: 0.6 }
                     Label { text: model.status; opacity: 0.6 }
