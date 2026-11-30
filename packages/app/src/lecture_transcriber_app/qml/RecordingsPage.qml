@@ -15,12 +15,24 @@ Page {
     }
     title: "Recordings"
 
+    Connections {
+        target: subjects
+        function onChanged() {
+            // The subject being filtered on was deleted.
+            if (page.filterId !== "" && !subjects.items.some(s => s.id === page.filterId)) {
+                page.filterId = ""
+                recordings.setFilter("")
+            }
+        }
+    }
+
     ColumnLayout {
         anchors.fill: parent
 
         SubjectBox {
             Layout.margins: 8
             emptyName: "All subjects"
+            subjectId: page.filterId
             onPicked: id => {
                 page.filterId = id
                 recordings.setFilter(id)
