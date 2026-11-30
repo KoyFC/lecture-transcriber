@@ -16,7 +16,10 @@ More in [docs/architecture.md](docs/architecture.md).
 
 ## Development
 
-Requires [uv](https://docs.astral.sh/uv/) and Python 3.13.
+Requires [uv](https://docs.astral.sh/uv/). uv downloads its own Python 3.13 and ignores any Python
+already installed: with the Microsoft Store Python, the QML plugins fail to load ("Cannot load
+library ...plugin.dll: The specified module could not be found"). If an old `.venv` was made with
+another Python, delete it and run `uv sync` again.
 
 ```bash
 uv sync
