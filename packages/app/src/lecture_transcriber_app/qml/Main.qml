@@ -160,6 +160,7 @@ ApplicationWindow {
 
             StackView {
                 id: stack
+                clip: true
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 initialItem: recordingsPage
