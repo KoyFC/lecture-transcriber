@@ -168,6 +168,78 @@ def test_the_list_survives_a_restart_and_a_deleted_index(harness: Harness, tmp_p
     again.daemon.shutdown()
 
 
+def test_subjects_are_created_renamed_and_deleted(harness: Harness) -> None:
+    created = harness.call("subjects.create", name="Biology")["result"]
+    assert created["color"] == "#000000"
+    harness.call("subjects.update", id=created["id"], name="Chemistry", color=None)
+    assert harness.call("subjects.list")["result"] == [
+        {"id": created["id"], "name": "Chemistry", "color": None}
+    ]
+    assert harness.call("subjects.create", name="chemistry")["ok"] is False
+    assert harness.call("subjects.delete", id=created["id"])["ok"] is True
+    assert harness.call("subjects.list")["result"] == []
+
+
+def test_a_recording_gets_its_subject_when_it_starts(harness: Harness, audio_file: Path) -> None:
+    harness.call("settings.set", model="small", language="en", device="cpu")
+    subject = harness.call("subjects.create", name="Physics", color="#112233")["result"]
+    assert harness.call("import", path=str(audio_file), subject="nope")["ok"] is False
+    assert harness.call("record.start", subject="nope")["ok"] is False
+    harness.call("import", path=str(audio_file), subject=subject["id"])
+    harness.wait_for_status("done")
+    [listed] = harness.call("recordings.list")["result"]
+    assert (listed["subject"], listed["subject_name"], listed["subject_color"]) == (
+        subject["id"],
+        "Physics",
+        "#112233",
+    )
+
+
+def test_a_subject_set_during_the_final_pass_is_not_overwritten(
+    harness: Harness, audio_file: Path
+) -> None:
+    harness.call("settings.set", model="small", language="en", device="cpu")
+    subject = harness.call("subjects.create", name="Physics")["result"]
+    recording_id = harness.call("import", path=str(audio_file))["result"]["id"]
+    reply = harness.call("recording.set_subject", id=recording_id, subject=subject["id"])
+    assert reply["ok"] is True
+    harness.wait_for_status("done")
+    on_disk = harness.daemon._recordings.get(recording_id)  # pyright: ignore[reportPrivateUsage]
+    assert on_disk.meta.subject == subject["id"]
+    assert on_disk.meta.status == "done"
+
+
+def test_deleting_a_subject_frees_its_recordings(harness: Harness, audio_file: Path) -> None:
+    harness.call("settings.set", model="small", language="en", device="cpu")
+    subject = harness.call("subjects.create", name="Physics")["result"]
+    recording_id = harness.call("import", path=str(audio_file), subject=subject["id"])["result"][
+        "id"
+    ]
+    harness.wait_for_status("done")
+    harness.call("subjects.delete", id=subject["id"])
+    [listed] = harness.call("recordings.list")["result"]
+    assert listed["subject"] is None
+    on_disk = harness.daemon._recordings.get(recording_id)  # pyright: ignore[reportPrivateUsage]
+    assert on_disk.meta.subject is None
+
+
+def test_the_list_can_be_filtered_and_colors_turned_off(
+    harness: Harness, audio_file: Path
+) -> None:
+    harness.call("settings.set", model="small", language="en", device="cpu")
+    subject = harness.call("subjects.create", name="Physics", color="#112233")["result"]
+    harness.call("import", path=str(audio_file), subject=subject["id"])
+    harness.wait_for_status("done")
+    harness.call("import", path=str(audio_file))
+    harness.wait_for_status("done")
+    assert len(harness.call("recordings.list")["result"]) == 2
+    [only] = harness.call("recordings.list", subject=subject["id"])["result"]
+    assert only["subject"] == subject["id"]
+    harness.call("settings.set", subject_colors=False)
+    [plain] = harness.call("recordings.list", subject=subject["id"])["result"]
+    assert (plain["subject_name"], plain["subject_color"]) == ("Physics", None)
+
+
 def test_export_writes_the_transcript(harness: Harness, tmp_path: Path) -> None:
     harness.call("settings.set", model="small", language="en", device="cpu")
     recording_id = harness.call("record.start")["result"]["id"]

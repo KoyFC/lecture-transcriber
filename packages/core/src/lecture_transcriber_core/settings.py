@@ -15,6 +15,7 @@ class Settings:
     language: str = "auto"
     model: str | None = None  # None until the first-run wizard has picked one
     device: str = "auto"  # one of DEVICES
+    subject_colors: bool = True
 
     def update(self, changes: dict[str, Any]) -> None:
         """Apply ``changes``; raises ``ValueError`` for an unknown setting or a bad device."""
