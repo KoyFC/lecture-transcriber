@@ -50,6 +50,35 @@ Page {
             onActivated: index => settings.choose("device", model[index])
         }
 
+        ColumnLayout {
+            Layout.columnSpan: 2
+            Layout.fillWidth: true
+            visible: settings.engines.length > 0
+
+            Label {
+                text: "Extra engines"
+                font.bold: true
+            }
+            Repeater {
+                model: settings.engines
+                RowLayout {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    Label {
+                        Layout.fillWidth: true
+                        text: modelData.label
+                    }
+                    Button {
+                        enabled: settings.installing === ""
+                        text: modelData.installed ? "Remove" : "Download"
+                        onClicked: modelData.installed
+                            ? settings.removeEngine(modelData.variant)
+                            : settings.installEngine(modelData.variant)
+                    }
+                }
+            }
+        }
+
         CheckBox {
             Layout.columnSpan: 2
             text: "Show subject colors"
