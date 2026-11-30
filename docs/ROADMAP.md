@@ -58,7 +58,7 @@ No specific order; any of these can be done at any time.
 - [x] CUDA build of `whisper-server`: built and measured, then dropped. On an RTX 3060 it was 24% faster than Vulkan with `small` and the same with `large-v3-turbo`, for a 640 MB download and a long build in CI (see `docs/measurements.md`). Only worth bringing back if Vulkan turns out to be slow or broken on some NVIDIA cards
 - [x] OpenVINO build of `whisper-server` (Intel CPUs, integrated GPUs and NPUs; it speeds up the encoder only)
 - [x] Choose the engine in `auto` and `gpu` (Vulkan, OpenVINO, CPU), download the OpenVINO encoders with the models and offer OpenVINO in Settings
-- [ ] Publish the OpenVINO builds in a release and add them to `catalog/engines.json`; until then Settings does not offer them
+- [x] Publish the OpenVINO builds in a release and add them to `catalog/engines.json`
 
 ## Extra · Separate engine and app releases
 No specific order; any of these can be done at any time.

@@ -7,6 +7,11 @@
       "size": 7365492,
       "sha256": "aef03f43dc42768d96bf866470f731fc455cdbb662db06ecb60fc0ea4d994aca"
     },
+    "linux-openvino": {
+      "url": "https://github.com/KoyFC/lecture-transcriber/releases/download/v0.3.0/whisper-server-v1.9.6-linux-openvino.tar.gz",
+      "size": 100977612,
+      "sha256": "a9695ad0a81b72e2512fc8de2f7e9f904baf4126d12400926a984ebe145a20f3"
+    },
     "linux-vulkan": {
       "url": "https://github.com/KoyFC/lecture-transcriber/releases/download/v0.1.0/whisper-server-v1.9.6-linux-vulkan.tar.gz",
       "size": 20669777,
@@ -16,6 +21,11 @@
       "url": "https://github.com/KoyFC/lecture-transcriber/releases/download/v0.1.0/whisper-server-v1.9.6-windows-cpu.zip",
       "size": 3709519,
       "sha256": "4a9d9b9f6beb77fdb59a04280e8717015f3ed8c4f0df22412192bf6c0bbf0af0"
+    },
+    "windows-openvino": {
+      "url": "https://github.com/KoyFC/lecture-transcriber/releases/download/v0.3.0/whisper-server-v1.9.6-windows-openvino.zip",
+      "size": 73895938,
+      "sha256": "ffba91a4f2f97ebc1dd5e52e27bc5906fa5352ee11d519b55f02d6e2bf92b99e"
     },
     "windows-vulkan": {
       "url": "https://github.com/KoyFC/lecture-transcriber/releases/download/v0.1.0/whisper-server-v1.9.6-windows-vulkan.zip",

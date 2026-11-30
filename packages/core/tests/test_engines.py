@@ -81,9 +81,12 @@ def test_a_missing_variant_is_explained(tmp_path: Path) -> None:
         store.ensure_installed("vulkan")
 
 
-def test_the_bundled_catalog_has_cpu_and_vulkan_for_both_platforms() -> None:
+def test_the_bundled_catalog_has_every_build_for_both_platforms() -> None:
     catalog = load_engine_catalog()
-    assert set(catalog) == {"linux-cpu", "linux-vulkan", "windows-cpu", "windows-vulkan"}
+    variants = ("cpu", "vulkan", "openvino")
+    assert set(catalog) == {
+        f"{os}-{variant}" for os in ("linux", "windows") for variant in variants
+    }
     for remote in catalog.values():
         assert remote.url.startswith("https://github.com/KoyFC/lecture-transcriber/releases/")
         assert len(remote.sha256) == 64
