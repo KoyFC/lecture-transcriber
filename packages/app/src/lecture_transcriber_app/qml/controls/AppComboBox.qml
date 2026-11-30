@@ -30,6 +30,30 @@ ComboBox {
         border.color: box.activeFocus || box.popup.visible ? Theme.accent : Theme.borderStrong
     }
 
+    delegate: ItemDelegate {
+        id: option
+        required property var modelData
+        required property int index
+
+        width: ListView.view.width
+        implicitHeight: Theme.controlHeight
+        highlighted: box.highlightedIndex === index
+        leftPadding: Theme.spaceMd
+        rightPadding: Theme.spaceMd
+        text: box.textAt(index)
+
+        background: Rectangle {
+            radius: Theme.radiusSm
+            color: option.highlighted ? Theme.bgSurfaceHover : "transparent"
+        }
+        contentItem: AppText {
+            text: option.text
+            elide: Text.ElideRight
+            verticalAlignment: Text.AlignVCenter
+            color: box.currentIndex === option.index ? Theme.accent : Theme.textPrimary
+        }
+    }
+
     popup: Popup {
         y: box.height + Theme.spaceXs
         width: box.width
