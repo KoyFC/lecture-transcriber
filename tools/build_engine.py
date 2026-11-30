@@ -33,7 +33,7 @@ if not WINDOWS:
 BACKEND_FLAGS = {
     "cpu": [],
     "vulkan": ["-DGGML_VULKAN=ON"],
-    "cuda": ["-DGGML_CUDA=ON", "-DCMAKE_CUDA_ARCHITECTURES=75;80;86;89;120"],
+    "cuda": ["-DGGML_CUDA=ON", "-DCMAKE_CUDA_ARCHITECTURES=75;86;89"],
 }
 CUDA_LIBRARIES = (
     ["cudart64_*.dll", "cublas64_*.dll", "cublasLt64_*.dll"]
