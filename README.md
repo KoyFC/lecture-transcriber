@@ -39,6 +39,14 @@ uv run lecture-transcriber-core record --model small --seconds 60
 uv run lecture-transcriber-core export <id> --format srt
 ```
 
+### Windows builds
+
+Windows Smart App Control blocks the unsigned engine, so the app cannot transcribe on Windows
+with it on ([#6](https://github.com/KoyFC/lecture-transcriber/issues/6)). Until the builds are
+signed, the Package and Engine Binaries workflows skip Windows. To build it again, set the
+repository variable `WINDOWS_BUILDS` to `true` (Settings > Secrets and variables > Actions >
+Variables); any other value skips Windows. The CI checks still run on Windows.
+
 ## License
 
 [MIT](LICENSE)
