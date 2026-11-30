@@ -8,11 +8,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 @contextmanager
 def serve_bytes(
-    payload: bytes, *, support_range: bool = True, truncate_at: int | None = None
+    payload: bytes,
+    *,
+    support_range: bool = True,
+    truncate_at: int | None = None,
+    request_headers: list[dict[str, str]] | None = None,
 ) -> Generator[str]:
     """Serve ``payload`` at ``/file`` and yield its URL.
 
     ``truncate_at`` makes the first full response end early (simulates a dropped connection).
+    ``request_headers`` collects the headers of every request.
     """
     state = {"truncated": False}
 
@@ -21,6 +26,8 @@ def serve_bytes(
             pass
 
         def do_GET(self) -> None:
+            if request_headers is not None:
+                request_headers.append(dict(self.headers))
             start = 0
             header = self.headers.get("Range")
             if header and support_range:
