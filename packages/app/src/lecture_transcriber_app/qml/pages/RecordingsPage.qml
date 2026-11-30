@@ -1,8 +1,10 @@
 import QtQuick
-import QtQuick.Controls
+import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import QtQuick.Dialogs
+import "../theme"
 import "../controls"
+import "../recording"
 
 Page {
     id: page
@@ -29,146 +31,244 @@ Page {
 
     ColumnLayout {
         anchors.fill: parent
-
-        SubjectBox {
-            Layout.margins: 8
-            emptyName: "All subjects"
-            subjectId: page.filterId
-            onPicked: id => {
-                page.filterId = id
-                recordings.setFilter(id)
-                page.runSearch()
-            }
-        }
-
-        TextField {
-            id: searchField
-            Layout.fillWidth: true
-            Layout.margins: 8
-            placeholderText: "Search transcripts"
-            onTextChanged: page.runSearch()
-        }
-
-        ListView {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            visible: page.searching
-            model: search
-            clip: true
-
-            Label {
-                anchors.centerIn: parent
-                visible: parent.count === 0
-                text: "Nothing found"
-            }
-
-            delegate: ItemDelegate {
-                width: ListView.view.width
-                onClicked: page.opened(model.id, model.start)
-                contentItem: ColumnLayout {
-                    RowLayout {
-                        Rectangle {
-                            visible: model.color !== ""
-                            width: 10; height: 10; radius: 5
-                            color: model.color
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            text: model.title
-                            font.bold: true
-                            elide: Text.ElideRight
-                        }
-                        Label { text: model.time; opacity: 0.6 }
-                    }
-                    Label {
-                        Layout.fillWidth: true
-                        text: model.text
-                        textFormat: Text.StyledText
-                        wrapMode: Text.Wrap
-                    }
-                }
-            }
-        }
-
-        ListView {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            visible: !page.searching
-            model: recordings
-            clip: true
-
-            Label {
-                anchors.centerIn: parent
-                visible: parent.count === 0
-                text: "No recordings yet"
-            }
-
-            delegate: ItemDelegate {
-                width: ListView.view.width
-                onClicked: page.opened(model.id, -1)
-                contentItem: RowLayout {
-                    Rectangle {
-                        visible: model.subjectColor !== ""
-                        width: 10; height: 10; radius: 5
-                        color: model.subjectColor
-                    }
-                    Label {
-                        Layout.fillWidth: true
-                        text: model.title
-                        elide: Text.ElideRight
-                    }
-                    Label { text: model.subjectName; opacity: 0.6 }
-                    Label { text: model.created; opacity: 0.6 }
-                    Label { text: model.duration; opacity: 0.6 }
-                    Label { text: model.status; opacity: 0.6 }
-                }
-            }
-        }
-
-        ScrollView {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 80
-            visible: recorder.recording
-            Label {
-                width: parent.width
-                padding: 8
-                wrapMode: Text.Wrap
-                text: recorder.liveText
-            }
-        }
-
-        ProgressBar {
-            Layout.fillWidth: true
-            visible: recorder.progress >= 0
-            value: recorder.progress
-        }
+        anchors.topMargin: Theme.spaceXl
+        anchors.bottomMargin: Theme.spaceXl
+        anchors.leftMargin: Theme.space2xl
+        anchors.rightMargin: Theme.space2xl
+        spacing: Theme.spaceXl
 
         RowLayout {
-            Layout.margins: 8
-            Button {
-                text: recorder.recording ? "Stop" : "Record"
-                onClicked: recorder.recording ? recorder.stop() : recorder.start("Recording", page.subjectId)
+            Layout.fillWidth: true
+            spacing: Theme.spaceSm
+
+            AppText {
+                Layout.fillWidth: true
+                role: "title"
+                text: "Recordings"
             }
             SubjectBox {
                 subjectId: page.subjectId
                 onPicked: id => page.subjectId = id
             }
-            Button {
+            AppButton {
                 text: "Import"
+                icon.source: Theme.icon("upload")
                 enabled: !recorder.recording
                 onClicked: importDialog.open()
             }
-            ProgressBar {
-                Layout.preferredWidth: 160
-                visible: recorder.recording
-                value: recorder.level
+            AppButton {
+                kind: recorder.recording ? "danger" : "record"
+                text: recorder.recording ? "Stop" : "Record"
+                icon.source: recorder.recording ? "" : Theme.icon("mic")
+                onClicked: recorder.recording ? recorder.stop() : recorder.start("Recording", page.subjectId)
             }
-            Label { text: recorder.engineState; opacity: 0.6 }
-            Label {
+        }
+
+        RecordingPanel {
+            Layout.fillWidth: true
+        }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            visible: recorder.progress >= 0
+            spacing: Theme.spaceSm
+
+            AppText {
+                role: "caption"
+                color: Theme.textSecondary
+                text: "Finishing the transcript…"
+            }
+            AppProgressBar {
                 Layout.fillWidth: true
-                text: recorder.message
-                color: "firebrick"
-                elide: Text.ElideRight
+                value: recorder.progress
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Theme.spaceSm
+
+            AppTextField {
+                id: searchField
+                Layout.fillWidth: true
+                glyph: "search"
+                placeholderText: "Search transcripts"
+                onTextChanged: page.runSearch()
+            }
+            SubjectBox {
+                emptyName: "All subjects"
+                subjectId: page.filterId
+                onPicked: id => {
+                    page.filterId = id
+                    recordings.setFilter(id)
+                    page.runSearch()
+                }
+            }
+        }
+
+        Item {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: page.searching
+
+            ListView {
+                id: hits
+                anchors.fill: parent
+                model: search
+                clip: true
+                spacing: Theme.spaceSm
+
+                delegate: ItemDelegate {
+                    id: hit
+                    width: ListView.view.width
+                    leftPadding: Theme.spaceLg
+                    rightPadding: Theme.spaceLg
+                    topPadding: Theme.spaceMd
+                    bottomPadding: Theme.spaceMd
+                    onClicked: page.opened(model.id, model.start)
+
+                    background: Rectangle {
+                        radius: Theme.radiusMd
+                        color: hit.hovered ? Theme.bgSurfaceHover : Theme.bgApp
+                        border.color: Theme.borderDefault
+                    }
+                    contentItem: ColumnLayout {
+                        spacing: Theme.spaceXs
+
+                        RowLayout {
+                            spacing: Theme.spaceSm
+
+                            SubjectDot {
+                                visible: model.color !== ""
+                                subjectColor: model.color
+                            }
+                            AppText {
+                                Layout.fillWidth: true
+                                role: "bodyStrong"
+                                text: model.title
+                                elide: Text.ElideRight
+                            }
+                            AppText {
+                                role: "captionStrong"
+                                color: Theme.accent
+                                text: model.time
+                            }
+                        }
+                        AppText {
+                            Layout.fillWidth: true
+                            color: Theme.textSecondary
+                            text: model.text
+                            textFormat: Text.StyledText
+                            wrapMode: Text.Wrap
+                        }
+                    }
+                }
+            }
+            AppText {
+                anchors.centerIn: parent
+                visible: hits.count === 0
+                color: Theme.textSecondary
+                text: "Nothing found"
+            }
+        }
+
+        Item {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: !page.searching
+
+            ListView {
+                id: list
+                anchors.fill: parent
+                model: recordings
+                clip: true
+                spacing: Theme.spaceSm
+
+                delegate: ItemDelegate {
+                    id: row
+                    width: ListView.view.width
+                    leftPadding: Theme.spaceLg
+                    rightPadding: Theme.spaceLg
+                    topPadding: Theme.spaceMd
+                    bottomPadding: Theme.spaceMd
+                    onClicked: page.opened(model.id, -1)
+
+                    background: Rectangle {
+                        radius: Theme.radiusMd
+                        color: row.hovered ? Theme.bgSurfaceHover : Theme.bgApp
+                        border.color: Theme.borderDefault
+                    }
+                    contentItem: RowLayout {
+                        spacing: Theme.spaceLg
+
+                        Rectangle {
+                            Layout.preferredWidth: 4
+                            Layout.preferredHeight: 36
+                            radius: 2
+                            color: model.subjectColor !== "" ? model.subjectColor : Theme.borderStrong
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: Theme.spaceXs
+
+                            AppText {
+                                Layout.fillWidth: true
+                                role: "bodyStrong"
+                                text: model.title
+                                elide: Text.ElideRight
+                            }
+                            RowLayout {
+                                spacing: Theme.spaceSm
+
+                                AppText {
+                                    role: "caption"
+                                    color: Theme.textSecondary
+                                    text: model.subjectName || "No subject"
+                                }
+                                AppText {
+                                    role: "caption"
+                                    color: Theme.textTertiary
+                                    text: "·"
+                                }
+                                AppText {
+                                    role: "caption"
+                                    color: Theme.textTertiary
+                                    text: model.created
+                                }
+                            }
+                        }
+                        AppText {
+                            role: "captionStrong"
+                            color: Theme.textSecondary
+                            text: model.duration
+                        }
+                        StatusBadge {
+                            status: model.status
+                        }
+                    }
+                }
+            }
+            ColumnLayout {
+                anchors.centerIn: parent
+                visible: list.count === 0
+                spacing: Theme.spaceMd
+
+                Icon {
+                    Layout.alignment: Qt.AlignHCenter
+                    glyph: "mic"
+                    size: 40
+                    color: Theme.textTertiary
+                }
+                AppText {
+                    Layout.alignment: Qt.AlignHCenter
+                    role: "heading"
+                    text: "No recordings yet"
+                }
+                AppText {
+                    Layout.alignment: Qt.AlignHCenter
+                    color: Theme.textSecondary
+                    text: "Press Record or import an audio or video file."
+                }
             }
         }
     }
