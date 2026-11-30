@@ -21,7 +21,7 @@ from lecture_transcriber_core.models import VAD_MODEL, ModelSpec, ModelStore
 from lecture_transcriber_core.paths import DATA_DIR_ENV
 from lecture_transcriber_core.recordings import Recording, RecordingStore
 from lecture_transcriber_core.remote_file import RemoteFile, sha256_of
-from lecture_transcriber_core.subjects import SubjectStore
+from lecture_transcriber_core.subjects import DEFAULT_COLOR, SubjectStore
 
 FAKE_SERVER = [sys.executable, str(Path(__file__).with_name("fake_whisper_server.py"))]
 
@@ -188,7 +188,7 @@ def test_the_list_survives_a_restart_and_a_deleted_index(harness: Harness, tmp_p
 
 def test_subjects_are_created_renamed_and_deleted(harness: Harness) -> None:
     created = harness.call("subjects.create", name="Biology")["result"]
-    assert created["color"] == "#000000"
+    assert created["color"] == DEFAULT_COLOR
     harness.call("subjects.update", id=created["id"], name="Chemistry", color=None)
     assert harness.call("subjects.list")["result"] == [
         {"id": created["id"], "name": "Chemistry", "color": None}

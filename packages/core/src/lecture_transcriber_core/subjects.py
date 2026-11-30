@@ -10,7 +10,7 @@ from typing import Any
 from lecture_transcriber_core.files import write_json_atomically
 from lecture_transcriber_core.paths import subjects_path
 
-DEFAULT_COLOR = "#000000"
+DEFAULT_COLOR = "#1C7ED6"
 _COLOR = re.compile(r"#[0-9A-Fa-f]{6}")
 _FORMAT_VERSION = 1
 
