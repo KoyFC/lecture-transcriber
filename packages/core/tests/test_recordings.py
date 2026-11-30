@@ -82,3 +82,17 @@ def test_a_crashed_recording_is_repaired_and_queued_for_its_final_pass(tmp_path:
     assert sorted(r.meta.title for r in pending) == ["crashed", "waiting"]
     reloaded = Recording(crashed.folder)
     assert (reloaded.meta.status, reloaded.meta.duration_s) == ("transcribing", 3.0)
+
+
+def test_a_recording_written_before_subjects_existed_has_none(tmp_path: Path) -> None:
+    folder = tmp_path / "2026-01-01_000000"
+    folder.mkdir()
+    old = {
+        "version": 1,
+        "id": folder.name,
+        "title": "Old",
+        "created": "2026-01-01",
+        "source": "mic",
+    }
+    (folder / "recording.json").write_text(json.dumps(old), encoding="utf-8")
+    assert Recording(folder).meta.subject is None

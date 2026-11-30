@@ -47,6 +47,7 @@ class RecordingMeta:
     device: str = ""
     gaps: list[tuple[float, float]] = field(default_factory=list[tuple[float, float]])
     error: str | None = None
+    subject: str | None = None
 
 
 class Recording:
