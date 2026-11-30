@@ -230,8 +230,27 @@ and put next to the ggml model. The Intel GPU needs the OpenCL driver (`intel-co
 ### Encoder sizes (fp16, from Hugging Face)
 `tiny.en` 16 MB, `small` 172 MB, `large-v3-turbo` 1.27 GB.
 
+### Intel Core Ultra 7 258V (Arc 140V GPU and NPU)
+2026-11-30, Fedora, the Linux OpenVINO build from the Engine Binaries workflow. The first 7
+minutes of the same audio, VAD on, beam size 5. Warm RTF.
+
+| Model | Device | Threads | RTF (warm) |
+|---|---|---|---|
+| small | CPU | 8 | 0.199 |
+| small | OpenVINO, CPU | 4 | 0.189 |
+| small | OpenVINO, NPU | 4 | 0.206 |
+| small | OpenVINO, GPU (Arc 140V) | 4 | 0.135 |
+| large-v3-turbo | CPU | 8 | 0.481 |
+| large-v3-turbo | OpenVINO, GPU (Arc 140V) | 8 | 0.132 |
+
+- The GPU is 1.5 times faster than the CPU with `small` and 3.6 times with `large-v3-turbo`, so
+  `large-v3-turbo` on the GPU costs about the same as `small`.
+- The CPU and the NPU gain nothing with `small`. The NPU took as long as the CPU to load, so it
+  may have fallen back to the CPU; the server log was not checked.
+- Loading `large-v3-turbo` takes 3.5 s with OpenVINO on the GPU against 1.1 s without.
+
 ### Not measured
-The NPU and Intel Arc graphics, and Windows.
+The NPU log, the CPU and the NPU with 8 threads, and Windows.
 
 ## Not measured yet
 Windows; larger models; the peak during a long transcription; the window and the engine together; the window with the GPU renderer and Controls.
