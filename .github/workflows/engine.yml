@@ -1,7 +1,7 @@
 name: Engine Binaries
 
 # Builds whisper-server (whisper.cpp pinned in engine/WHISPER_CPP_VERSION) for Windows and Linux
-# with CPU and Vulkan backends.
+# with CPU, Vulkan, CUDA and OpenVINO backends.
 # - A push to main that touches the engine files only builds and keeps the results as artifacts.
 # - Publishing is manual: Actions > Engine Binaries > Run workflow (branch main) and enter a
 #   version such as 0.1.0. Its section of CHANGELOG.md becomes the body of the draft release.
@@ -33,6 +33,10 @@ concurrency:
 
 env:
   VULKAN_SDK_VERSION: "1.4.363.1"
+  OPENVINO_VERSION: "2026.4.1"
+  OPENVINO_BUILD: "22982.07f9c262b05"
+  OPENVINO_LINUX_SHA256: "e2541afe65a81d5aabe981f9a86ad2c7efe557922b71e5649b6aafffec7c982b"
+  OPENVINO_WINDOWS_SHA256: "501edf3a46210ded7d78a6d7d630f5ee4def80598b8aa0ef358a6cd435264084"
 
 jobs:
   prepare:
@@ -64,11 +68,15 @@ jobs:
     needs: prepare
     name: ${{ matrix.os_name }}-${{ matrix.variant }}
     runs-on: ${{ matrix.runner }}
+    env:
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+      CMAKE_CUDA_COMPILER_LAUNCHER: ccache
     strategy:
       fail-fast: false
       matrix:
         os_name: [linux, windows]
-        variant: [cpu, vulkan]
+        variant: [cpu, vulkan, cuda, openvino]
         include:
           - { os_name: linux, runner: ubuntu-22.04, ext: tar.gz }
           - { os_name: windows, runner: windows-2022, ext: zip }
@@ -113,17 +121,91 @@ jobs:
           "VULKAN_SDK=C:\VulkanSDK\$env:VULKAN_SDK_VERSION" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
           "C:\VulkanSDK\$env:VULKAN_SDK_VERSION\Bin" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
 
+      - name: Install CUDA (Linux)
+        if: matrix.os_name == 'linux' && matrix.variant == 'cuda'
+        run: |
+          curl -fsSL -O https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2204/x86_64/cuda-keyring_1.1-1_all.deb
+          sudo dpkg -i cuda-keyring_1.1-1_all.deb
+          sudo apt-get update
+          sudo apt-get install -y cuda-nvcc-13-5 cuda-cudart-dev-13-5 libcublas-dev-13-5
+          echo "CUDA_PATH=/usr/local/cuda-13.5" >> "$GITHUB_ENV"
+          echo "/usr/local/cuda-13.5/bin" >> "$GITHUB_PATH"
+
+      - name: Install CUDA (Windows)
+        if: matrix.os_name == 'windows' && matrix.variant == 'cuda'
+        shell: pwsh
+        run: |
+          # The redistributable archives, as llama.cpp's CI installs them (no installer, no Visual Studio integration).
+          $root = "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.5"
+          $base = "https://developer.download.nvidia.com/compute/cuda/redist"
+          $archives = @(
+            "cuda_crt/windows-x86_64/cuda_crt-windows-x86_64-13.5.37-archive.zip",
+            "cuda_cudart/windows-x86_64/cuda_cudart-windows-x86_64-13.5.37-archive.zip",
+            "cuda_nvcc/windows-x86_64/cuda_nvcc-windows-x86_64-13.5.37-archive.zip",
+            "cuda_nvrtc/windows-x86_64/cuda_nvrtc-windows-x86_64-13.5.37-archive.zip",
+            "libcublas/windows-x86_64/libcublas-windows-x86_64-13.10.0.20-archive.zip",
+            "libnvvm/windows-x86_64/libnvvm-windows-x86_64-13.5.37-archive.zip",
+            "cuda_nvtx/windows-x86_64/cuda_nvtx-windows-x86_64-13.5.25-archive.zip",
+            "cuda_profiler_api/windows-x86_64/cuda_profiler_api-windows-x86_64-13.5.25-archive.zip",
+            "visual_studio_integration/windows-x86_64/visual_studio_integration-windows-x86_64-13.5.25-archive.zip",
+            "cccl/windows-x86_64/cccl-windows-x86_64-13.3.5.0.6-archive.zip",
+            "cuda_nvml_dev/windows-x86_64/cuda_nvml_dev-windows-x86_64-13.5.37-archive.zip"
+          )
+          New-Item -ItemType Directory -Force $root | Out-Null
+          foreach ($archive in $archives) {
+            $zip = Split-Path $archive -Leaf
+            curl.exe -fsSL -o $zip "$base/$archive"
+            7z x $zip -ocuda-unpacked -y | Out-Null
+            Copy-Item "cuda-unpacked\$($zip -replace '\.zip$')\*" $root -Recurse -Force
+          }
+          "CUDA_PATH=$root" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "$root\bin" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+
+      - name: Install OpenVINO (Linux)
+        if: matrix.os_name == 'linux' && matrix.variant == 'openvino'
+        run: |
+          name="openvino_toolkit_ubuntu22_${OPENVINO_VERSION}.${OPENVINO_BUILD}_x86_64"
+          curl -fsSL -O "https://storage.openvinotoolkit.org/repositories/openvino/packages/${OPENVINO_VERSION}/linux/${name}.tgz"
+          echo "${OPENVINO_LINUX_SHA256}  ${name}.tgz" | sha256sum -c -
+          tar -xf "${name}.tgz"
+          root="$PWD/$name"
+          echo "INTEL_OPENVINO_DIR=$root" >> "$GITHUB_ENV"
+          echo "OpenVINO_DIR=$root/runtime/cmake" >> "$GITHUB_ENV"
+          echo "TBB_DIR=$root/runtime/3rdparty/tbb/lib/cmake/TBB" >> "$GITHUB_ENV"
+
+      - name: Install OpenVINO (Windows)
+        if: matrix.os_name == 'windows' && matrix.variant == 'openvino'
+        shell: pwsh
+        run: |
+          $name = "openvino_toolkit_windows_${env:OPENVINO_VERSION}.${env:OPENVINO_BUILD}_x86_64"
+          Invoke-WebRequest "https://storage.openvinotoolkit.org/repositories/openvino/packages/${env:OPENVINO_VERSION}/windows/$name.zip" -OutFile "$name.zip"
+          if ((Get-FileHash "$name.zip" -Algorithm SHA256).Hash -ne $env:OPENVINO_WINDOWS_SHA256) { throw "OpenVINO checksum mismatch" }
+          7z x "$name.zip" -o. -y | Out-Null
+          $root = Join-Path $PWD $name
+          "INTEL_OPENVINO_DIR=$root" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "OpenVINO_DIR=$root\runtime\cmake" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "TBB_DIR=$root\runtime\3rdparty\tbb\lib\cmake\TBB" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
+      - name: Install Ninja (Windows)
+        if: matrix.os_name == 'windows'
+        run: choco install ninja -y
+
       - name: Set up ccache
-        if: matrix.os_name == 'linux'
         uses: hendrikmuhs/ccache-action@v1.2
         with:
           key: ${{ matrix.os_name }}-${{ matrix.variant }}-${{ env.WHISPER_COMMIT }}
+          max-size: ${{ matrix.variant == 'cuda' && '2G' || '500M' }}
 
       - name: Build
-        env:
-          CMAKE_C_COMPILER_LAUNCHER: ${{ matrix.os_name == 'linux' && 'ccache' || '' }}
-          CMAKE_CXX_COMPILER_LAUNCHER: ${{ matrix.os_name == 'linux' && 'ccache' || '' }}
+        if: matrix.os_name == 'linux'
         run: python tools/build_engine.py ${{ matrix.variant }} whisper.cpp dist/whisper-server
+
+      - name: Build (Windows)
+        if: matrix.os_name == 'windows'
+        shell: cmd
+        run: |
+          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" x64
+          python tools/build_engine.py ${{ matrix.variant }} whisper.cpp dist/whisper-server
 
       - name: Smoke test
         shell: bash

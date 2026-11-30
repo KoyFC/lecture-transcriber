@@ -25,14 +25,11 @@ COMMON_FLAGS = [
     "-DGGML_BACKEND_DL=ON",
     "-DGGML_CPU_ALL_VARIANTS=ON",
     "-DBUILD_SHARED_LIBS=ON",
+    "-G",
+    "Ninja",  # on Windows too, so that ccache works (Visual Studio generators do not support it)
 ]
 if not WINDOWS:
-    COMMON_FLAGS += [
-        "-G",
-        "Ninja",
-        "-DCMAKE_BUILD_WITH_INSTALL_RPATH=ON",
-        "-DCMAKE_INSTALL_RPATH=$ORIGIN",
-    ]
+    COMMON_FLAGS += ["-DCMAKE_BUILD_WITH_INSTALL_RPATH=ON", "-DCMAKE_INSTALL_RPATH=$ORIGIN"]
 BACKEND_FLAGS = {
     "cpu": [],
     "vulkan": ["-DGGML_VULKAN=ON"],
@@ -65,20 +62,25 @@ def copy_cuda_libraries(out: Path) -> None:
 
 def copy_openvino_libraries(out: Path) -> None:
     """Copy the OpenVINO runtime (core, CPU, GPU and NPU plugins, IR reader, TBB)."""
-    root = Path(os.environ["INTEL_OPENVINO_DIR"])
-    lib = root / "runtime" / "lib" / "intel64"
-    tbb = root / "runtime" / "3rdparty" / "tbb" / "lib"
-    versioned = [
-        (lib, "libopenvino.so.*"),
-        (lib, "libopenvino_ir_frontend.so.*"),
-        (tbb, "libtbb.so.*"),
-    ]
-    for folder, pattern in versioned:
-        soname = min(folder.glob(pattern), key=lambda p: len(p.name))  # not the full version
-        shutil.copy(soname, out / soname.name)  # copies the file a symlink points to
-    for plugin in lib.glob("libopenvino_intel_*.so"):
-        shutil.copy(plugin, out / plugin.name)
-    shutil.copy(root / "docs" / "licensing" / "LICENSE", out / "LICENSE-openvino.txt")
+    root = Path(os.environ["INTEL_OPENVINO_DIR"]) / "runtime"
+    if WINDOWS:
+        lib, tbb = root / "bin" / "intel64" / "Release", root / "3rdparty" / "tbb" / "bin"
+        libraries = [lib / "openvino.dll", lib / "openvino_ir_frontend.dll", tbb / "tbb12.dll"]
+        plugins = lib.glob("openvino_intel_*.dll")
+    else:
+        lib, tbb = root / "lib" / "intel64", root / "3rdparty" / "tbb" / "lib"
+        sonames = [
+            min(folder.glob(pattern), key=lambda p: len(p.name))  # not the full version
+            for folder, pattern in [
+                (lib, "libopenvino.so.*"),
+                (lib, "libopenvino_ir_frontend.so.*"),
+                (tbb, "libtbb.so.*"),
+            ]
+        ]
+        libraries, plugins = sonames, lib.glob("libopenvino_intel_*.so")
+    for library in [*libraries, *plugins]:
+        shutil.copy(library, out / library.name)  # copies the file a symlink points to
+    shutil.copy(root.parent / "docs" / "licensing" / "LICENSE", out / "LICENSE-openvino.txt")
 
 
 def main() -> None:
@@ -94,7 +96,7 @@ def main() -> None:
     )
 
     shutil.rmtree(out, ignore_errors=True)
-    shutil.copytree(build / "bin" / ("Release" if WINDOWS else ""), out, symlinks=True)
+    shutil.copytree(build / "bin", out, symlinks=True)
     shutil.copy(source / "LICENSE", out / "LICENSE-whisper.cpp")
     if variant == "cuda":
         copy_cuda_libraries(out)
