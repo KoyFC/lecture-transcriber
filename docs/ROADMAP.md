@@ -60,5 +60,11 @@ No specific order; any of these can be done at any time.
 - [x] Choose the engine in `auto` and `gpu` (CUDA, Vulkan, OpenVINO, CPU), download the OpenVINO encoders with the models and offer both engines in Settings
 - [ ] Publish the CUDA and OpenVINO builds in a release and add them to `catalog/engines.json`; until then Settings does not offer them
 
+## Extra · Separate engine and app releases
+No specific order; any of these can be done at any time.
+- [ ] Release the engines apart from the app: the Engine Binaries workflow creates its own pre-release (a tag such as `engines-v1.9.6`) with only the eight builds and `SHA256SUMS`, and the Package workflow creates the app's draft release (`vX.Y.Z`) with only the installers, instead of attaching them to a release the engine workflow drafted
+- [ ] `tools/update_engines_catalog.py <tag>`: rewrite `catalog/engines.json` from the `SHA256SUMS` of an engine release, so the commit after an engine release needs no hash copied by hand
+- [ ] ccache of the engine builds: drop the whisper.cpp commit from the cache key (ccache already invalidates by content) and avoid the duplicate build a push to `main` starts next to a release run
+
 ## Undecided
 Class schedules and automatic recording; syncing with a phone or across computers.
