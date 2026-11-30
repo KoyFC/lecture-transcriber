@@ -77,7 +77,7 @@ class RecorderController(QObject):
                 self._level = min(1.0, max(0.0, 1 + event["db"] / _QUIET_DB))
             case "segment" if event["id"] == self._recording_id and not event["final"]:
                 self._live_text += event["text"].strip() + " "
-            case "progress" if event["id"] == self._recording_id and event["stage"] == "final":
+            case "progress" if event["stage"] == "final" and event["id"] == self._recording_id:
                 self._progress = event["done"] / max(event["total"], 1.0)
             case "status" if event["id"] == self._recording_id and event["status"] in (
                 "done",

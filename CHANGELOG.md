@@ -16,6 +16,9 @@ All notable changes to Lecture Transcriber are written here, newest version firs
 ### Changed
 - The list of recordings comes from a SQLite index (`index.sqlite3` in the user data folder) instead of reading every recording folder. The folders stay the source of truth: the index is brought up to date when the daemon starts and is made again by itself if it is deleted, damaged or from another version, so deleting it is always safe.
 
+### Fixed
+- Downloading the engine or a model no longer prints a `KeyError: 'id'` traceback on every progress event: the recording controller now ignores download progress.
+
 ## v0.2.0 - 2026-11-29
 
 > **Windows does not work yet.** Windows Smart App Control blocks the installer, the program and the engine because they are not signed (#6). This version is for Linux; on Windows it only runs with Smart App Control off, which is not recommended.
