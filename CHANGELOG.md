@@ -9,6 +9,15 @@ All notable changes to Lecture Transcriber are written here, newest version firs
 
 ## vX.Y.Z
 
+## v0.3.1 - 2026-11-30
+
+### Changed
+- The Package workflow also opens the compiled window for 20 seconds and fails if it closes earlier, and it keeps the C compiler cache of Nuitka between runs.
+- uv always uses a Python it installed itself, never the one already on the computer: with the Microsoft Store Python the QML plugins could not load their Qt libraries, so the window and its tests failed when run from the source.
+
+### Fixed
+- The Windows program no longer crashes when it opens ("Nuitka: A segmentation fault has occurred"). On Windows Nuitka sets the window icon through Qt Widgets, which the build left out; it is now included, which makes the installation about 10 MB larger.
+
 ## v0.3.0 - 2026-11-30
 
 ### Added
