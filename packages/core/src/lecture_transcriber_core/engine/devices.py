@@ -19,6 +19,10 @@ class VulkanDevice:
     def intel(self) -> bool:
         return self.name.startswith("Intel")
 
+    @property
+    def nvidia(self) -> bool:
+        return "NVIDIA" in self.name
+
 
 @dataclass(frozen=True, slots=True)
 class CudaDevice:

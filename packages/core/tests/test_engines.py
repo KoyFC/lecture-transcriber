@@ -96,3 +96,18 @@ def test_the_override_variable_skips_installation(
     binary.touch()
     monkeypatch.setenv(OVERRIDE_ENV, str(binary))
     assert ensure_whisper_server("vulkan") == binary
+
+
+def test_optional_builds_are_listed_installed_and_removed(tmp_path: Path) -> None:
+    archive = _tar_gz({EXECUTABLE: b"binary"})
+    with serve_bytes(archive) as url:
+        remote = RemoteFile(url, len(archive), hashlib.sha256(archive).hexdigest())
+        catalog = {"linux-cpu": remote, "linux-cuda": remote, "windows-openvino": remote}
+        store = EngineStore(tmp_path, catalog, Downloader(), "linux")
+        assert list(store.optional()) == ["cuda"]  # not cpu, and not another platform's
+        assert not store.is_installed("cuda")
+        store.ensure_installed("cuda")
+    assert store.is_installed("cuda")
+    store.remove("cuda")
+    assert not store.is_installed("cuda")
+    store.remove("cuda")  # removing what is not there is not an error

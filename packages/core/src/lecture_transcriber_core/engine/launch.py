@@ -30,7 +30,8 @@ class EngineLaunch:
         return EngineProcess(self.command, self.model, extra_args=self.extra_args)
 
 
-def _probe(command: list[str], model: Path) -> str:
+def probe_log(command: list[str], model: Path) -> str:
+    """Start the engine just long enough to read the device list it prints."""
     with EngineProcess(command, model) as probe:
         return probe.log_text()
 
@@ -40,7 +41,7 @@ def _try_cuda(
 ) -> EngineLaunch | None:
     try:
         command = command_for("cuda")
-        devices = parse_cuda_devices(_probe(command, model))
+        devices = parse_cuda_devices(probe_log(command, model))
     except EngineError:  # not installed, or no NVIDIA driver that can run it
         return None
     return EngineLaunch(command, model, vad, f"cuda: {devices[0].name}") if devices else None
@@ -87,7 +88,7 @@ def prepare_engine(
     if cuda := _try_cuda(command_for, model, vad):
         return cuda
     try:
-        devices = parse_vulkan_devices(_probe(command_for("vulkan"), model))
+        devices = parse_vulkan_devices(probe_log(command_for("vulkan"), model))
     except EngineError:
         if device == "gpu":
             raise
