@@ -3,7 +3,12 @@ from pathlib import Path
 
 import pytest
 
-from lecture_transcriber_core.engine.devices import VulkanDevice, parse_vulkan_devices
+from lecture_transcriber_core.engine.devices import (
+    CudaDevice,
+    VulkanDevice,
+    parse_cuda_devices,
+    parse_vulkan_devices,
+)
 from lecture_transcriber_core.engine.errors import EngineStartError
 from lecture_transcriber_core.engine.launch import prepare_engine
 
@@ -31,6 +36,17 @@ def test_the_real_device_list_is_parsed() -> None:
 
 def test_a_log_without_devices_gives_an_empty_list() -> None:
     assert parse_vulkan_devices("whisper_init: no GPU found\n") == []
+    assert parse_cuda_devices("whisper_init: no GPU found\n") == []
+
+
+def test_intel_devices_are_recognized_by_name() -> None:
+    devices = parse_vulkan_devices((DATA / "vulkan_devices.log").read_text())
+    assert [d.intel for d in devices] == [True, False]
+
+
+def test_the_real_cuda_device_list_is_parsed() -> None:
+    devices = parse_cuda_devices((DATA / "cuda_devices.log").read_text())
+    assert devices == [CudaDevice(0, "NVIDIA GeForce RTX 3060 Laptop GPU")]
 
 
 def test_cpu_is_forced_without_looking_for_gpus() -> None:
