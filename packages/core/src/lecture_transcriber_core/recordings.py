@@ -69,11 +69,11 @@ class Recording:
         return self.folder / "audio.opus"
 
     @property
-    def _live_path(self) -> Path:
+    def live_path(self) -> Path:
         return self.folder / "live.jsonl"
 
     @property
-    def _transcript_path(self) -> Path:
+    def transcript_path(self) -> Path:
         return self.folder / "transcript.json"
 
     def save_meta(self) -> None:
@@ -86,14 +86,14 @@ class Recording:
             "end": end_s,
             "segments": [_segment_to_json(s) for s in segments],
         }
-        with self._live_path.open("a", encoding="utf-8") as live:
+        with self.live_path.open("a", encoding="utf-8") as live:
             live.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
     def _live_entries(self) -> list[dict[str, Any]]:
-        if not self._live_path.exists():
+        if not self.live_path.exists():
             return []
         entries: list[dict[str, Any]] = []
-        for line in self._live_path.read_text(encoding="utf-8").splitlines():
+        for line in self.live_path.read_text(encoding="utf-8").splitlines():
             try:
                 entries.append(json.loads(line))
             except json.JSONDecodeError:
@@ -110,13 +110,13 @@ class Recording:
 
     def write_transcript(self, segments: list[Segment]) -> None:
         data = {"version": _FORMAT_VERSION, "segments": [_segment_to_json(s) for s in segments]}
-        write_json_atomically(self._transcript_path, data)
+        write_json_atomically(self.transcript_path, data)
 
     def segments(self) -> list[Segment]:
         """Return the final transcript, or the live one if there is no final one yet."""
-        if not self._transcript_path.exists():
+        if not self.transcript_path.exists():
             return self.live_segments()
-        data = json.loads(self._transcript_path.read_text(encoding="utf-8"))
+        data = json.loads(self.transcript_path.read_text(encoding="utf-8"))
         return [_segment_from_json(s) for s in data["segments"]]
 
 
