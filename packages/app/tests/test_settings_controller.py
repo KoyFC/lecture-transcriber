@@ -18,7 +18,7 @@ SCRIPT = """
 import sys, json
 values = {'microphone': None, 'language': 'auto', 'model': None, 'device': 'auto'}
 installed = {'tiny': True, 'small': False}
-cuda = {'installed': False}
+openvino = {'installed': False}
 def send(message):
     print(json.dumps(message), flush=True)
 for line in sys.stdin:
@@ -30,13 +30,13 @@ for line in sys.stdin:
         send({'event': 'progress', 'stage': 'install', 'item': 'small', 'done': 1, 'total': 4})
         installed['small'] = True
     if r['cmd'] == 'engines.install':
-        cuda['installed'] = True
+        openvino['installed'] = True
     if r['cmd'] == 'engines.remove':
-        cuda['installed'] = False
+        openvino['installed'] = False
     if r['cmd'] == 'engines.list':
-        result = [{'variant': 'cuda', 'size': 629145600, **cuda}]
+        result = [{'variant': 'openvino', 'size': 104857600, **openvino}]
     if r['cmd'] == 'devices.gpus':
-        result = [{'name': 'NVIDIA RTX', 'nvidia': True, 'intel': False}]
+        result = [{'name': 'Intel Arc', 'intel': True}]
     if r['cmd'] in ('settings.get', 'settings.set'):
         result = values
     if r['cmd'] == 'devices.microphones':
@@ -120,10 +120,10 @@ def test_the_system_default_microphone_is_saved_as_null(qt_app: QGuiApplication)
 def test_an_optional_engine_is_offered_downloaded_and_removed(qt_app: QGuiApplication) -> None:
     core, settings = started()
     wait_until(lambda: any("suits your GPU" in e["label"] for e in engines(settings)))
-    assert engines(settings)[0]["label"] == "cuda (600 MB) - suits your GPU"
-    settings.installEngine("cuda")
+    assert engines(settings)[0]["label"] == "openvino (100 MB) - suits your GPU"
+    settings.installEngine("openvino")
     wait_until(lambda: engines(settings)[0]["installed"])
     assert str(settings.installing) == ""
-    settings.removeEngine("cuda")
+    settings.removeEngine("openvino")
     wait_until(lambda: not engines(settings)[0]["installed"])
     core.shutdown()

@@ -156,7 +156,7 @@ class Daemon:
             self._models.ensure_openvino_encoder(model, self._progress(f"{model}-encoder"))
 
     def _cmd_engines_list(self) -> list[dict[str, Any]]:
-        """The optional engines (cuda, openvino) published for this platform."""
+        """The optional engines (openvino) published for this platform."""
         store = self._engine_store
         return [
             {"variant": variant, "size": remote.size, "installed": store.is_installed(variant)}
@@ -189,10 +189,7 @@ class Daemon:
             )
         except EngineError:
             return []
-        return [
-            {"name": d.name, "nvidia": d.nvidia, "intel": d.intel}
-            for d in parse_vulkan_devices(log)
-        ]
+        return [{"name": d.name, "intel": d.intel} for d in parse_vulkan_devices(log)]
 
     # --- recordings ---
 

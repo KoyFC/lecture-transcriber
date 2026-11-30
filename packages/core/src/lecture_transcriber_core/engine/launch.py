@@ -7,14 +7,13 @@ from pathlib import Path
 from lecture_transcriber_core.engine.devices import (
     VulkanDevice,
     has_intel_cpu,
-    parse_cuda_devices,
     parse_vulkan_devices,
 )
 from lecture_transcriber_core.engine.errors import EngineError, EngineStartError
 from lecture_transcriber_core.engine.process import EngineProcess
 
 DEVICES = ("auto", "gpu", "cpu")
-OPTIONAL_VARIANTS = ("cuda", "openvino")  # downloaded on request, not with the first run
+OPTIONAL_VARIANTS = ("openvino",)  # downloaded on request, not with the first run
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,17 +33,6 @@ def probe_log(command: list[str], model: Path) -> str:
     """Start the engine just long enough to read the device list it prints."""
     with EngineProcess(command, model) as probe:
         return probe.log_text()
-
-
-def _try_cuda(
-    command_for: Callable[[str], list[str]], model: Path, vad: list[str]
-) -> EngineLaunch | None:
-    try:
-        command = command_for("cuda")
-        devices = parse_cuda_devices(probe_log(command, model))
-    except EngineError:  # not installed, or no NVIDIA driver that can run it
-        return None
-    return EngineLaunch(command, model, vad, f"cuda: {devices[0].name}") if devices else None
 
 
 def _try_openvino(
@@ -77,16 +65,14 @@ def prepare_engine(
 
     ``device`` is "cpu"; "gpu", which uses the first of these that works and fails if none does;
     or "auto", which does the same but runs on the CPU if only an integrated GPU is left. In
-    order: CUDA, a discrete Vulkan GPU, OpenVINO on an Intel GPU or CPU, any Vulkan GPU.
+    order: a discrete Vulkan GPU, OpenVINO on an Intel GPU or CPU, any Vulkan GPU.
     ``command_for`` returns the command line of the build of a variant, and raises an
-    EngineError if an optional one (cuda, openvino) is not installed.
+    EngineError if the optional one (openvino) is not installed.
     """
     vad = ["--vad-model", str(vad_model)]
     cpu = EngineLaunch(command_for("cpu"), model, [*vad, "-ng"], "cpu")
     if device == "cpu":
         return cpu
-    if cuda := _try_cuda(command_for, model, vad):
-        return cuda
     try:
         devices = parse_vulkan_devices(probe_log(command_for("vulkan"), model))
     except EngineError:

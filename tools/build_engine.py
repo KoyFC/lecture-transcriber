@@ -1,6 +1,6 @@
 """Build whisper-server for the current platform.
 
-Usage: python tools/build_engine.py <cpu|vulkan|cuda|openvino> <whisper.cpp dir> <output dir>
+Usage: python tools/build_engine.py <cpu|vulkan|openvino> <whisper.cpp dir> <output dir>
 
 The openvino variant needs the OpenVINO archive extracted and its ``setupvars`` script sourced
 (it sets ``INTEL_OPENVINO_DIR``).
@@ -33,31 +33,8 @@ if not WINDOWS:
 BACKEND_FLAGS = {
     "cpu": [],
     "vulkan": ["-DGGML_VULKAN=ON"],
-    "cuda": ["-DGGML_CUDA=ON", "-DCMAKE_CUDA_ARCHITECTURES=75;86;89"],
     "openvino": ["-DWHISPER_OPENVINO=ON"],
 }
-CUDA_LIBRARIES = (
-    ["cudart64_*.dll", "cublas64_*.dll", "cublasLt64_*.dll"]
-    if WINDOWS
-    else ["libcudart.so.*", "libcublas.so.*", "libcublasLt.so.*"]
-)
-CUDA_NOTICE = (
-    "This package redistributes NVIDIA CUDA Runtime and cuBLAS libraries under the NVIDIA CUDA\n"
-    "Toolkit EULA (redistributable files): https://docs.nvidia.com/cuda/eula/\n"
-)
-
-
-def copy_cuda_libraries(out: Path) -> None:
-    """Copy the CUDA runtime libraries, wherever this toolkit layout keeps them."""
-    root = Path(os.environ.get("CUDA_PATH") or Path(shutil.which("nvcc") or "").parents[1])
-    for pattern in CUDA_LIBRARIES:
-        candidates = [p for p in root.rglob(pattern) if "stubs" not in p.parts]
-        if not candidates:
-            sys.exit(f"error: {pattern} not found under {root}")
-        # The shortest name is the soname (libcudart.so.13), not the full version.
-        library = min(candidates, key=lambda p: len(p.name))
-        shutil.copy(library, out / library.name)  # copies the file a symlink points to
-    (out / "NOTICE-CUDA.txt").write_text(CUDA_NOTICE, encoding="utf-8")
 
 
 def copy_openvino_libraries(out: Path) -> None:
@@ -98,8 +75,6 @@ def main() -> None:
     shutil.rmtree(out, ignore_errors=True)
     shutil.copytree(build / "bin", out, symlinks=True)
     shutil.copy(source / "LICENSE", out / "LICENSE-whisper.cpp")
-    if variant == "cuda":
-        copy_cuda_libraries(out)
     if variant == "openvino":
         copy_openvino_libraries(out)
     info = {

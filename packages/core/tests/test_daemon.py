@@ -116,8 +116,8 @@ def test_setup_status_reports_what_is_installed(harness: Harness) -> None:
 
 def test_engines_list_is_empty_while_no_optional_build_is_published(harness: Harness) -> None:
     assert harness.call("engines.list")["result"] == []
-    assert harness.call("engines.install", variant="cuda")["ok"] is False
-    assert harness.call("engines.remove", variant="cuda")["ok"] is False
+    assert harness.call("engines.install", variant="openvino")["ok"] is False
+    assert harness.call("engines.remove", variant="openvino")["ok"] is False
 
 
 def test_gpus_are_listed_once_the_model_is_installed(
@@ -127,7 +127,7 @@ def test_gpus_are_listed_once_the_model_is_installed(
     assert harness.call("devices.gpus")["result"] == []  # no model chosen yet
     harness.call("settings.set", model="small")
     gpus = harness.call("devices.gpus")["result"]
-    assert [(g["nvidia"], g["intel"]) for g in gpus] == [(False, True), (True, False)]
+    assert [g["intel"] for g in gpus] == [True, False]
 
 
 def test_models_list_hides_the_voice_activity_model(harness: Harness) -> None:
