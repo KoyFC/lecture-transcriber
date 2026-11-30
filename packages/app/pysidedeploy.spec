@@ -34,7 +34,7 @@ android_packages = buildozer==1.6.0,cython==0.29.33
 qml_files = qml/Main.qml,qml/RecordingsPage.qml,qml/RecordingPage.qml,qml/SettingsPage.qml,qml/SetupWizard.qml,qml/SubjectsPage.qml,qml/SubjectBox.qml
 
 # excluded qml plugin binaries
-excluded_qml_plugins = QtCharts,QtQuick3D,QtSensors,QtTest,QtWebEngine,QtConcurrent,QtEglFSDeviceIntegration,QtEglFsKmsSupport,QtLabs,QtLottie,QtPrintSupport,QtQmlDesignSupport,QtQmlLocalStorage,QtQmlXmlListModel,QtQuickEffects,QtQuickParticles,QtQuickShapes,QtQuickTest,QtQuickTimeline,QtQuickVectorImage,QtSql,QtWaylandCompositor,QtWidgets
+excluded_qml_plugins = QtCharts,QtQuick3D,QtSensors,QtTest,QtWebEngine,QtConcurrent,QtEglFSDeviceIntegration,QtEglFsKmsSupport,QtLabs,QtLottie,QtPrintSupport,QtQmlDesignSupport,QtQmlLocalStorage,QtQmlXmlListModel,QtQuickEffects,QtQuickParticles,QtQuickShapes,QtQuickTest,QtQuickTimeline,QtQuickVectorImage,QtSql,QtWaylandCompositor
 
 # qt modules used. comma separated
 modules = Core,DBus,Gui,Network,OpenGL,Qml,QmlMeta,QmlModels,QmlWorkerScript,Quick,QuickControls2,QuickTemplates2,Widgets
