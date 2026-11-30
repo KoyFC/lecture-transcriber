@@ -2,8 +2,10 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
+import "../controls"
 
 Page {
+    signal back()
     title: transcript.title
 
     FileDialog {
@@ -17,6 +19,10 @@ Page {
 
     footer: ToolBar {
         RowLayout {
+            Button {
+                text: "Back"
+                onClicked: back()
+            }
             Button {
                 text: "Export"
                 onClicked: exportDialog.open()

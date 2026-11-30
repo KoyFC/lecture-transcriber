@@ -5,7 +5,7 @@ from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")  # no display needed
 
 import pytest
-from PySide6.QtCore import QObject, Qt, QUrl
+from PySide6.QtCore import QObject, QUrl
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine, QQmlComponent
 from PySide6.QtQuickControls2 import QQuickStyle
@@ -15,7 +15,8 @@ from lecture_transcriber_app.core_client import CoreClient
 from lecture_transcriber_app.main import MAIN_QML
 
 QML = MAIN_QML.parent
-PARTS = sorted(p for d in ("controls", "recording", "pages") for p in (QML / d).glob("*.qml"))
+# The pages are loaded with data in test_list_models.py and the wizard (a Popup) with the window.
+PARTS = sorted(p for d in ("controls", "recording") for p in (QML / d).glob("*.qml"))
 
 
 @pytest.fixture(scope="module")
@@ -34,13 +35,17 @@ def engine_with_context() -> tuple[QQmlApplicationEngine, dict[str, QObject], li
     return engine, objects, warnings
 
 
-@pytest.mark.parametrize("scheme", [Qt.ColorScheme.Light, Qt.ColorScheme.Dark])
-def test_the_window_loads_without_warnings(qt_app: QGuiApplication, scheme: Qt.ColorScheme) -> None:
-    qt_app.styleHints().setColorScheme(scheme)
-    engine, _objects, warnings = engine_with_context()
+@pytest.mark.parametrize(("appearance", "background"), [("light", "#ffffff"), ("dark", "#0f1114")])
+def test_the_window_loads_in_each_appearance_without_warnings(
+    qt_app: QGuiApplication, appearance: str, background: str
+) -> None:
+    engine, objects, warnings = engine_with_context()
     engine.load(QUrl.fromLocalFile(str(MAIN_QML)))
     assert engine.rootObjects()
+    objects["settings"]._values = {"appearance": appearance}  # type: ignore[attr-defined]
+    objects["settings"].changed.emit()  # type: ignore[attr-defined]
     qt_app.processEvents()
+    assert engine.rootObjects()[0].property("color").name() == background
     assert warnings == []
 
 

@@ -114,7 +114,7 @@ def test_the_window_loads_with_the_models(qt_app: QGuiApplication) -> None:
 
 
 @pytest.mark.parametrize(
-    "page", ["RecordingsPage", "RecordingPage", "SettingsPage", "SubjectsPage"]
+    "page", ["RecordingsPage", "TranscriptPage", "SettingsPage", "SubjectsPage"]
 )
 def test_every_page_loads_without_qml_warnings(qt_app: QGuiApplication, page: str) -> None:
     QQuickStyle.setStyle("Basic")
@@ -125,7 +125,8 @@ def test_every_page_loads_without_qml_warnings(qt_app: QGuiApplication, page: st
     engine.warnings.connect(lambda found: warnings.extend(w.toString() for w in found))
     for name, value in objects.items():
         engine.rootContext().setContextProperty(name, value)
-    component = QQmlComponent(engine, QUrl.fromLocalFile(str(MAIN_QML.with_name(f"{page}.qml"))))
+    path = MAIN_QML.parent / "pages" / f"{page}.qml"
+    component = QQmlComponent(engine, QUrl.fromLocalFile(str(path)))
     item = component.create()
     QCoreApplication.processEvents()
     assert item is not None, component.errorString()

@@ -1,7 +1,5 @@
-import QtQuick.Controls
-
 // Picks a subject; the first choice (id "") is named by emptyName.
-ComboBox {
+AppComboBox {
     id: box
     property string emptyName: "No subject"
     property string subjectId: ""
