@@ -27,9 +27,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { os_name: linux, runner: ubuntu-22.04 }
-          - { os_name: windows, runner: windows-2022 }
+        # Windows is built only when the repository variable WINDOWS_BUILDS is "true" (#6).
+        include: ${{ fromJSON(vars.WINDOWS_BUILDS == 'true'
+          && '[{"os_name":"linux","runner":"ubuntu-22.04"},{"os_name":"windows","runner":"windows-2022"}]'
+          || '[{"os_name":"linux","runner":"ubuntu-22.04"}]') }}
     env:
       VERSION: ${{ inputs.version }}
       # Nuitka keeps its C compiler cache here: ccache on Linux, its own clcache with MSVC on Windows.

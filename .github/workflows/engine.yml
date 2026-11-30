@@ -75,15 +75,20 @@ jobs:
         env:
           ONLY: ${{ inputs.only }}
           REQUESTED_VERSION: ${{ inputs.version }}
+          WINDOWS_BUILDS: ${{ vars.WINDOWS_BUILDS }}
         run: |
           [[ -z "$ONLY" || -z "$REQUESTED_VERSION" ]] || { echo "\"only\" is for test runs: leave the version empty" >&2; exit 1; }
           jobs=$(jq -nc '
             [{os_name: "linux", runner: "ubuntu-22.04", ext: "tar.gz"},
              {os_name: "windows", runner: "windows-2022", ext: "zip"}] as $systems
             | [$systems[] as $system | ("cpu", "vulkan", "openvino") as $variant | $system + {variant: $variant}]')
+          # Windows is built only when the repository variable WINDOWS_BUILDS is "true" (#6).
+          if [[ "$WINDOWS_BUILDS" != true ]]; then
+            jobs=$(jq -c 'map(select(.os_name != "windows"))' <<< "$jobs")
+          fi
           if [[ -n "$ONLY" ]]; then
             jobs=$(jq -c --arg only "$ONLY" 'map(select(.os_name + "-" + .variant == $only))' <<< "$jobs")
-            [[ "$(jq length <<< "$jobs")" -gt 0 ]] || { echo "Unknown job: $ONLY" >&2; exit 1; }
+            [[ "$(jq length <<< "$jobs")" -gt 0 ]] || { echo "Unknown job: $ONLY (Windows jobs need WINDOWS_BUILDS=true)" >&2; exit 1; }
           fi
           echo "matrix=$jobs" >> "$GITHUB_OUTPUT"
 
