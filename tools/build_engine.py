@@ -1,6 +1,9 @@
 """Build whisper-server for the current platform.
 
-Usage: python tools/build_engine.py <cpu|vulkan|cuda> <whisper.cpp dir> <output dir>
+Usage: python tools/build_engine.py <cpu|vulkan|cuda|openvino> <whisper.cpp dir> <output dir>
+
+The openvino variant needs the OpenVINO archive extracted and its ``setupvars`` script sourced
+(it sets ``INTEL_OPENVINO_DIR``).
 """
 
 import json
@@ -34,6 +37,7 @@ BACKEND_FLAGS = {
     "cpu": [],
     "vulkan": ["-DGGML_VULKAN=ON"],
     "cuda": ["-DGGML_CUDA=ON", "-DCMAKE_CUDA_ARCHITECTURES=75;86;89"],
+    "openvino": ["-DWHISPER_OPENVINO=ON"],
 }
 CUDA_LIBRARIES = (
     ["cudart64_*.dll", "cublas64_*.dll", "cublasLt64_*.dll"]
@@ -59,6 +63,24 @@ def copy_cuda_libraries(out: Path) -> None:
     (out / "NOTICE-CUDA.txt").write_text(CUDA_NOTICE, encoding="utf-8")
 
 
+def copy_openvino_libraries(out: Path) -> None:
+    """Copy the OpenVINO runtime (core, CPU, GPU and NPU plugins, IR reader, TBB)."""
+    root = Path(os.environ["INTEL_OPENVINO_DIR"])
+    lib = root / "runtime" / "lib" / "intel64"
+    tbb = root / "runtime" / "3rdparty" / "tbb" / "lib"
+    versioned = [
+        (lib, "libopenvino.so.*"),
+        (lib, "libopenvino_ir_frontend.so.*"),
+        (tbb, "libtbb.so.*"),
+    ]
+    for folder, pattern in versioned:
+        soname = min(folder.glob(pattern), key=lambda p: len(p.name))  # not the full version
+        shutil.copy(soname, out / soname.name)  # copies the file a symlink points to
+    for plugin in lib.glob("libopenvino_intel_*.so"):
+        shutil.copy(plugin, out / plugin.name)
+    shutil.copy(root / "docs" / "licensing" / "LICENSE", out / "LICENSE-openvino.txt")
+
+
 def main() -> None:
     variant, source, out = sys.argv[1], Path(sys.argv[2]).resolve(), Path(sys.argv[3])
     version = dict(line.split("=", 1) for line in VERSION_FILE.read_text().split())
@@ -76,6 +98,8 @@ def main() -> None:
     shutil.copy(source / "LICENSE", out / "LICENSE-whisper.cpp")
     if variant == "cuda":
         copy_cuda_libraries(out)
+    if variant == "openvino":
+        copy_openvino_libraries(out)
     info = {
         "whisper_cpp_tag": version["tag"],
         "whisper_cpp_commit": version["commit"],
