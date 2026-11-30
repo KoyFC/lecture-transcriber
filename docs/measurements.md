@@ -189,6 +189,50 @@ On the GPU `whisper-server` is a third slower with `small` and about the same wi
 `large-v3-turbo`. On the CPU it is two to three times slower (int8 against fp16 weights, and the
 4 default threads).
 
+## OpenVINO engine
+Same machine, 2026-11-30 (Intel UHD Graphics of the i7-11800H, no NPU). whisper.cpp v1.9.6 built
+with OpenVINO 2026.4.1 (`tools/build_engine.py openvino`, Ubuntu 22.04 archive, 1 min 50 s on 16
+cores). Same options and audio as the CUDA section; `large-v3-turbo` uses only the first 2
+minutes. OpenVINO only runs the encoder: the decoder stays on the CPU, which is why `-t` still
+matters. The encoders are the `openvino_encoder_model.xml` and `.bin` of
+`OpenVINO/whisper-<model>-fp16-ov` on Hugging Face, renamed to `ggml-<model>-encoder-openvino.*`
+and put next to the ggml model. The Intel GPU needs the OpenCL driver (`intel-compute-runtime`
+26.40, which was not installed here, so it was unpacked into a temporary folder).
+
+| Model | Device | RTF (warm), 4 threads | RTF (warm), `-t 8` |
+|---|---|---|---|
+| tiny.en | CPU | | 0.036 |
+| tiny.en | OpenVINO, CPU | | 0.032 |
+| small | CPU | 0.224 | 0.156 |
+| small | OpenVINO, CPU | 0.169 | 0.126 |
+| small | OpenVINO, GPU (UHD) | 0.159 | 0.125 |
+| small | Vulkan, GPU (UHD) | 0.216 | |
+| large-v3-turbo | CPU | | 0.414 |
+| large-v3-turbo | OpenVINO, CPU | | 0.231 |
+| large-v3-turbo | OpenVINO, GPU (UHD) | | 0.188 |
+
+- The speedup grows with the encoder: 1.1 times with `tiny.en`, 1.2 to 1.3 with `small`, 1.8 with
+  `large-v3-turbo` on the CPU and 2.2 on the integrated GPU.
+- The renamed Hugging Face encoders work, and the log says `OpenVINO model loaded`. The text of
+  `small` matches the CPU build for 99.66% of its words on the CPU (1166 words in both) and 96.7%
+  on the GPU. The GPU differs more, probably from fp16 arithmetic.
+- The first run on a device is slower to load (5.5 s for `large-v3-turbo` on the GPU against
+  1.2 s without OpenVINO) because OpenVINO compiles the model for it.
+
+### Package size
+| | |
+|---|---|
+| Unpacked | 282 MB |
+| `.tar.gz` | 97 MB |
+| Intel NPU compiler | 137 MB of those |
+| CPU plugin, GPU plugin, core | 57, 38 and 18 MB |
+
+### Encoder sizes (fp16, from Hugging Face)
+`tiny.en` 16 MB, `small` 172 MB, `large-v3-turbo` 1.27 GB.
+
+### Not measured
+The NPU and Intel Arc graphics, and Windows.
+
 ## Not measured yet
 Windows; larger models; the peak during a long transcription; the window and the engine together; the window with the GPU renderer and Controls.
 
