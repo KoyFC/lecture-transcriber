@@ -25,6 +25,13 @@ encoder, so it also needs the model's encoder files next to the model
 (`ggml-<model>-encoder-openvino.xml` and `.bin`); the model catalog lists them and the store
 downloads them.
 
+## Interface
+The QML window follows the Figma file "Lecture Transcriber UI". `qml/theme/Theme.qml` holds every
+color, spacing and font size, with one palette per theme and mode (a new theme is one more entry).
+Controls in `qml/controls/` read only `Theme`; pages in `qml/pages/` assemble them. What is shown
+while recording (level meter, live transcript) lives in `qml/recording/`, and only
+`RecordingPanel.qml` reads the recorder for it.
+
 ## Storage
 The source of truth is on disk, in the user data folder:
 - `recordings/<id>/` holds one recording: `recording.json` (title, date, status, subject...), the
