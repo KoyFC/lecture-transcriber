@@ -66,5 +66,11 @@ No specific order; any of these can be done at any time.
 - [ ] `tools/update_engines_catalog.py <tag>`: rewrite `catalog/engines.json` from the `SHA256SUMS` of an engine release, so the commit after an engine release needs no hash copied by hand
 - [ ] ccache of the engine builds: drop the whisper.cpp commit from the cache key (ccache already invalidates by content) and avoid the duplicate build a push to `main` starts next to a release run
 
+## Extra · Updates
+No specific order; any of these can be done at any time.
+- [ ] Detect a new version: the app checks the latest GitHub release at most once a day (can be turned off in Settings) and tells the user when a newer one exists, with a link to download it
+- [ ] Gear Lever updates on Linux: embed AppImage update information (GitHub Releases, `zsync`) when building the AppImage, and publish the `.zsync` file with each release, so Gear Lever can update it
+- [ ] Automatic updates: download and install the new version from inside the app (Windows installer; the AppImage updates itself through Gear Lever or `appimageupdatetool`). Only if detection alone proves too little
+
 ## Undecided
 Class schedules and automatic recording; syncing with a phone or across computers.
