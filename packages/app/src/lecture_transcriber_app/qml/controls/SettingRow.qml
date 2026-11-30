@@ -3,14 +3,25 @@ import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import "../theme"
 
-// A label with an optional description at the left and the control that is put inside at the right.
+// A label with an optional description at the left and the control that is put inside at the
+// right. In a column, every row but the first has a line above it.
 Pane {
     id: row
     property string label
     property string description
     default property alias control: slot.data
 
-    background: null
+    Layout.fillWidth: true
+    background: Rectangle {
+        color: "transparent"
+
+        Rectangle {
+            visible: row.y > 0
+            width: parent.width
+            height: 1
+            color: Theme.borderDefault
+        }
+    }
     leftPadding: Theme.spaceLg
     rightPadding: Theme.spaceLg
     topPadding: Theme.spaceMd

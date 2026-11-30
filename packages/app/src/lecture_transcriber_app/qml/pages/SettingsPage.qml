@@ -1,104 +1,178 @@
 import QtQuick
-import QtQuick.Controls
+import QtQuick.Controls.Basic
 import QtQuick.Layouts
+import "../theme"
+import "../controls"
 
 Page {
+    id: page
+    readonly property var appearances: ["system", "light", "dark"]
+
     title: "Settings"
     Component.onCompleted: settings.load()
 
-    GridLayout {
-        anchors.margins: 16
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: parent.top
-        columns: 2
-        columnSpacing: 16
-        rowSpacing: 12
+    component Section: ColumnLayout {
+        id: section
+        property string heading
+        default property alias rows: rows.data
 
-        Label { text: "Microphone" }
-        ComboBox {
-            Layout.fillWidth: true
-            model: settings.microphones
-            currentIndex: Math.max(0, model.indexOf(settings.values.microphone))
-            onActivated: index => settings.choose("microphone", index === 0 ? null : model[index])
-        }
+        Layout.fillWidth: true
+        spacing: Theme.spaceSm
 
-        Label { text: "Language" }
-        ComboBox {
-            Layout.fillWidth: true
-            model: settings.languages
-            currentIndex: Math.max(0, model.indexOf(settings.values.language))
-            onActivated: index => settings.choose("language", model[index])
+        AppText {
+            role: "heading"
+            text: section.heading
         }
+        Card {
+            Layout.fillWidth: true
 
-        Label { text: "Model" }
-        ComboBox {
-            Layout.fillWidth: true
-            enabled: settings.installing === ""
-            model: settings.models
-            textRole: "label"
-            valueRole: "name"
-            currentIndex: indexOfValue(settings.values.model)
-            onActivated: index => settings.chooseModel(model[index].name)
+            ColumnLayout {
+                id: rows
+                anchors.fill: parent
+                spacing: 0
+            }
         }
+    }
 
-        Label { text: "Device" }
-        ComboBox {
-            Layout.fillWidth: true
-            model: settings.devices
-            currentIndex: Math.max(0, model.indexOf(settings.values.device))
-            onActivated: index => settings.choose("device", model[index])
-        }
+    ScrollView {
+        id: scroll
+        anchors.fill: parent
+        topPadding: Theme.spaceXl
+        bottomPadding: Theme.spaceXl
+        leftPadding: Theme.space2xl
+        rightPadding: Theme.space2xl
+        contentWidth: availableWidth
+        clip: true
 
         ColumnLayout {
-            Layout.columnSpan: 2
-            Layout.fillWidth: true
-            visible: settings.engines.length > 0
+            width: scroll.availableWidth
+            spacing: Theme.spaceXl
 
-            Label {
-                text: "Extra engines"
-                font.bold: true
+            AppText {
+                role: "title"
+                text: "Settings"
             }
-            Repeater {
-                model: settings.engines
-                RowLayout {
-                    required property var modelData
-                    Layout.fillWidth: true
-                    Label {
-                        Layout.fillWidth: true
-                        text: modelData.label
-                    }
-                    Button {
-                        enabled: settings.installing === ""
-                        text: modelData.installed ? "Remove" : "Download"
-                        onClicked: modelData.installed
-                            ? settings.removeEngine(modelData.variant)
-                            : settings.installEngine(modelData.variant)
+
+            Section {
+                heading: "Audio"
+
+                SettingRow {
+                    label: "Microphone"
+                    AppComboBox {
+                        width: 240
+                        model: settings.microphones
+                        currentIndex: Math.max(0, model.indexOf(settings.values.microphone))
+                        onActivated: index => settings.choose("microphone", index === 0 ? null : model[index])
                     }
                 }
             }
-        }
 
-        CheckBox {
-            Layout.columnSpan: 2
-            text: "Show subject colors"
-            checked: settings.values.subject_colors !== false
-            onToggled: settings.choose("subject_colors", checked)
-        }
+            Section {
+                heading: "Transcription"
 
-        ProgressBar {
-            Layout.columnSpan: 2
-            Layout.fillWidth: true
-            visible: settings.installing !== ""
-            value: settings.progress
-        }
+                SettingRow {
+                    label: "Language"
+                    description: "Language of your lectures"
+                    AppComboBox {
+                        width: 240
+                        model: settings.languages
+                        currentIndex: Math.max(0, model.indexOf(settings.values.language))
+                        onActivated: index => settings.choose("language", model[index])
+                    }
+                }
+                SettingRow {
+                    label: "Model"
+                    description: "Larger models are more accurate but slower"
+                    AppComboBox {
+                        width: 240
+                        enabled: settings.installing === ""
+                        model: settings.models
+                        textRole: "label"
+                        valueRole: "name"
+                        currentIndex: indexOfValue(settings.values.model)
+                        onActivated: index => settings.chooseModel(model[index].name)
+                    }
+                }
+                SettingRow {
+                    label: "Device"
+                    description: "Where the model runs"
+                    AppComboBox {
+                        width: 240
+                        model: settings.devices
+                        currentIndex: Math.max(0, model.indexOf(settings.values.device))
+                        onActivated: index => settings.choose("device", model[index])
+                    }
+                }
+            }
 
-        Label {
-            Layout.columnSpan: 2
-            Layout.fillWidth: true
-            text: settings.message
-            color: "firebrick"
-            wrapMode: Text.Wrap
+            Section {
+                heading: "Extra engines"
+                visible: settings.engines.length > 0
+
+                Repeater {
+                    model: settings.engines
+
+                    SettingRow {
+                        required property var modelData
+                        label: modelData.label
+
+                        AppButton {
+                            enabled: settings.installing === ""
+                            kind: modelData.installed ? "danger" : "secondary"
+                            text: modelData.installed ? "Remove" : "Download"
+                            onClicked: modelData.installed
+                                ? settings.removeEngine(modelData.variant)
+                                : settings.installEngine(modelData.variant)
+                        }
+                    }
+                }
+            }
+
+            Section {
+                heading: "Appearance"
+
+                SettingRow {
+                    label: "Theme"
+                    AppComboBox {
+                        width: 240
+                        model: ["System", "Light", "Dark"]
+                        currentIndex: Math.max(0, page.appearances.indexOf(settings.values.appearance || "system"))
+                        onActivated: index => settings.choose("appearance", page.appearances[index])
+                    }
+                }
+                SettingRow {
+                    label: "Show subject colors"
+                    description: "Color bars and dots in the recordings list"
+                    AppSwitch {
+                        checked: settings.values.subject_colors !== false
+                        onToggled: settings.choose("subject_colors", checked)
+                    }
+                }
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                visible: settings.installing !== ""
+                spacing: Theme.spaceSm
+
+                AppText {
+                    role: "caption"
+                    color: Theme.textSecondary
+                    text: "Downloading " + settings.installing
+                }
+                AppProgressBar {
+                    Layout.fillWidth: true
+                    value: settings.progress
+                }
+            }
+            AppText {
+                Layout.fillWidth: true
+                visible: text !== ""
+                role: "caption"
+                color: Theme.danger
+                wrapMode: Text.Wrap
+                text: settings.message
+            }
         }
     }
 }

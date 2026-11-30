@@ -19,11 +19,12 @@ def test_defaults_when_nothing_was_saved() -> None:
         None,
         "auto",
     )
+    assert settings.appearance == "system"
 
 
 def test_settings_survive_a_restart() -> None:
     settings = Settings()
-    settings.update({"language": "es", "model": "small", "device": "gpu"})
+    settings.update({"language": "es", "model": "small", "device": "gpu", "appearance": "dark"})
     settings.save()
     assert Settings.load() == settings
 
@@ -34,4 +35,11 @@ def test_unknown_settings_and_bad_devices_are_refused() -> None:
         settings.update({"color": "red"})
     with pytest.raises(ValueError, match="device must be"):
         settings.update({"device": "tpu"})
+    assert settings == Settings()
+
+
+def test_a_bad_appearance_is_refused() -> None:
+    settings = Settings()
+    with pytest.raises(ValueError, match="appearance must be one of system, light, dark"):
+        settings.update({"appearance": "blue"})
     assert settings == Settings()

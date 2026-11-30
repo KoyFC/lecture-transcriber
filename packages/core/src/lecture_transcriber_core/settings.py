@@ -8,6 +8,8 @@ from lecture_transcriber_core.engine.launch import DEVICES
 from lecture_transcriber_core.files import write_json_atomically
 from lecture_transcriber_core.paths import data_dir
 
+APPEARANCES = ("system", "light", "dark")
+
 
 @dataclass(slots=True)
 class Settings:
@@ -16,14 +18,17 @@ class Settings:
     model: str | None = None  # None until the first-run wizard has picked one
     device: str = "auto"  # one of DEVICES
     subject_colors: bool = True
+    appearance: str = "system"  # one of APPEARANCES
 
     def update(self, changes: dict[str, Any]) -> None:
-        """Apply ``changes``; raises ``ValueError`` for an unknown setting or a bad device."""
+        """Apply ``changes``; raises ``ValueError`` for an unknown setting, device or appearance."""
         unknown = set(changes) - {f.name for f in fields(self)}
         if unknown:
             raise ValueError(f"unknown settings: {', '.join(sorted(unknown))}")
         if changes.get("device", self.device) not in DEVICES:
             raise ValueError(f"device must be one of {', '.join(DEVICES)}")
+        if changes.get("appearance", self.appearance) not in APPEARANCES:
+            raise ValueError(f"appearance must be one of {', '.join(APPEARANCES)}")
         for name, value in changes.items():
             setattr(self, name, value)
 
