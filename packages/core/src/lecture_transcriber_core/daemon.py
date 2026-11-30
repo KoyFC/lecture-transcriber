@@ -152,6 +152,8 @@ class Daemon:
             ensure_whisper_server(variant, self._progress(f"engine-{variant}"))
         self._models.ensure_installed(VAD_MODEL, self._progress("vad"))
         self._models.ensure_installed(model, self._progress(model))
+        if self._engine_store.is_installed("openvino"):
+            self._models.ensure_openvino_encoder(model, self._progress(f"{model}-encoder"))
 
     def _cmd_engines_list(self) -> list[dict[str, Any]]:
         """The optional engines (cuda, openvino) published for this platform."""
@@ -165,6 +167,10 @@ class Daemon:
         if variant not in self._engine_store.optional():
             raise ValueError(f"there is no optional engine {variant!r}")
         self._engine_store.ensure_installed(variant, self._progress(f"engine-{variant}"))
+        if variant == "openvino" and self._installed(self._settings.model):
+            assert self._settings.model is not None
+            model = self._settings.model
+            self._models.ensure_openvino_encoder(model, self._progress(f"{model}-encoder"))
 
     def _cmd_engines_remove(self, variant: str) -> None:
         if variant not in self._engine_store.optional():

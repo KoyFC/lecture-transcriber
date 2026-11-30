@@ -6,49 +6,133 @@
       "filename": "ggml-tiny.bin",
       "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-tiny.bin",
       "size": 77691713,
-      "sha256": "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21"
+      "sha256": "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21",
+      "openvino_encoder": {
+        "xml": {
+          "url": "https://huggingface.co/OpenVINO/whisper-tiny-fp16-ov/resolve/44662d68573bd732e50fc295d1c1ec47e77f67df/openvino_encoder_model.xml",
+          "size": 165493,
+          "sha256": "8fd7714cbf8d87edd826eb058ae5cd2a82e0c568008155d78d428ef0a366d0e9"
+        },
+        "bin": {
+          "url": "https://huggingface.co/OpenVINO/whisper-tiny-fp16-ov/resolve/44662d68573bd732e50fc295d1c1ec47e77f67df/openvino_encoder_model.bin",
+          "size": 16416874,
+          "sha256": "3a5370a29ae8c03c1ec604414c2fafed0469ad7ff85a62c88e368ab7e1be6eb6"
+        }
+      }
     },
     {
       "name": "tiny.en",
       "filename": "ggml-tiny.en.bin",
       "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-tiny.en.bin",
       "size": 77704715,
-      "sha256": "921e4cf8686fdd993dcd081a5da5b6c365bfde1162e72b08d75ac75289920b1f"
+      "sha256": "921e4cf8686fdd993dcd081a5da5b6c365bfde1162e72b08d75ac75289920b1f",
+      "openvino_encoder": {
+        "xml": {
+          "url": "https://huggingface.co/OpenVINO/whisper-tiny.en-fp16-ov/resolve/82b00e6b7ce190802f654f891257ccdbc50faadb/openvino_encoder_model.xml",
+          "size": 165493,
+          "sha256": "8fd7714cbf8d87edd826eb058ae5cd2a82e0c568008155d78d428ef0a366d0e9"
+        },
+        "bin": {
+          "url": "https://huggingface.co/OpenVINO/whisper-tiny.en-fp16-ov/resolve/82b00e6b7ce190802f654f891257ccdbc50faadb/openvino_encoder_model.bin",
+          "size": 16416874,
+          "sha256": "59d8c23f934ec6ab02cd998aa949cd0546dcb99432dddaaa384bedceec942694"
+        }
+      }
     },
     {
       "name": "base",
       "filename": "ggml-base.bin",
       "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base.bin",
       "size": 147951465,
-      "sha256": "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe"
+      "sha256": "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe",
+      "openvino_encoder": {
+        "xml": {
+          "url": "https://huggingface.co/OpenVINO/whisper-base-fp16-ov/resolve/84fbe975a79a8c996fd32c036558f29e2db6670f/openvino_encoder_model.xml",
+          "size": 241299,
+          "sha256": "5920849e30a3af25bcb674c539862d418e1b7ba4fe666105fb66cfd97e4d450d"
+        },
+        "bin": {
+          "url": "https://huggingface.co/OpenVINO/whisper-base-fp16-ov/resolve/84fbe975a79a8c996fd32c036558f29e2db6670f/openvino_encoder_model.bin",
+          "size": 41181290,
+          "sha256": "9ee2fa771d004d1af47ffc7da0909f2025d43b7df05e5c92532d959b9c2db234"
+        }
+      }
     },
     {
       "name": "base.en",
       "filename": "ggml-base.en.bin",
       "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base.en.bin",
       "size": 147964211,
-      "sha256": "a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002"
+      "sha256": "a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002",
+      "openvino_encoder": {
+        "xml": {
+          "url": "https://huggingface.co/OpenVINO/whisper-base.en-fp16-ov/resolve/51c73092da9828e752decacb460aada348527803/openvino_encoder_model.xml",
+          "size": 241299,
+          "sha256": "5920849e30a3af25bcb674c539862d418e1b7ba4fe666105fb66cfd97e4d450d"
+        },
+        "bin": {
+          "url": "https://huggingface.co/OpenVINO/whisper-base.en-fp16-ov/resolve/51c73092da9828e752decacb460aada348527803/openvino_encoder_model.bin",
+          "size": 41181290,
+          "sha256": "aefdc1665bf410d6c668d49d0e9440016a7e12a4e13234700ab982bf6a34c1ce"
+        }
+      }
     },
     {
       "name": "small",
       "filename": "ggml-small.bin",
       "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small.bin",
       "size": 487601967,
-      "sha256": "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b"
+      "sha256": "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b",
+      "openvino_encoder": {
+        "xml": {
+          "url": "https://huggingface.co/OpenVINO/whisper-small-fp16-ov/resolve/2410d022171ca8a97343182f88eec8807a324db9/openvino_encoder_model.xml",
+          "size": 469182,
+          "sha256": "6be017fe6d700dbcac71dbc888068afa9dcfaf0aaac17382314f96d87f965a02"
+        },
+        "bin": {
+          "url": "https://huggingface.co/OpenVINO/whisper-small-fp16-ov/resolve/2410d022171ca8a97343182f88eec8807a324db9/openvino_encoder_model.bin",
+          "size": 176308330,
+          "sha256": "771c2f08bc68f51d19d0c1e5ce13111ed9828a7e475df98eddb4043dd756f3f2"
+        }
+      }
     },
     {
       "name": "medium",
       "filename": "ggml-medium.bin",
       "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-medium.bin",
       "size": 1533763059,
-      "sha256": "6c14d5adee5f86394037b4e4e8b59f1673b6cee10e3cf0b11bbdbee79c156208"
+      "sha256": "6c14d5adee5f86394037b4e4e8b59f1673b6cee10e3cf0b11bbdbee79c156208",
+      "openvino_encoder": {
+        "xml": {
+          "url": "https://huggingface.co/OpenVINO/whisper-medium-fp16-ov/resolve/eddc8397f55af66a5c4e411893e1b21caf187f0b/openvino_encoder_model.xml",
+          "size": 931771,
+          "sha256": "9a539021be2a7e39aa7a0a0fb58f74356200220bc0d78580ed0d7eaf8c85ffc8"
+        },
+        "bin": {
+          "url": "https://huggingface.co/OpenVINO/whisper-medium-fp16-ov/resolve/eddc8397f55af66a5c4e411893e1b21caf187f0b/openvino_encoder_model.bin",
+          "size": 614432874,
+          "sha256": "8784a18663a2794dfe89624e6f775de29fe24546acffc4da4fd8bb2b0173cf33"
+        }
+      }
     },
     {
       "name": "large-v3-turbo",
       "filename": "ggml-large-v3-turbo.bin",
       "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-turbo.bin",
       "size": 1624555275,
-      "sha256": "1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69"
+      "sha256": "1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69",
+      "openvino_encoder": {
+        "xml": {
+          "url": "https://huggingface.co/OpenVINO/whisper-large-v3-turbo-fp16-ov/resolve/0250c28d68c7c10d6b5cb39707e876c0c66ab6f8/openvino_encoder_model.xml",
+          "size": 1239274,
+          "sha256": "7bd76d5bd60795243ef4aa06b111ea58936d2df59885022b72415d6038d36e28"
+        },
+        "bin": {
+          "url": "https://huggingface.co/OpenVINO/whisper-large-v3-turbo-fp16-ov/resolve/0250c28d68c7c10d6b5cb39707e876c0c66ab6f8/openvino_encoder_model.bin",
+          "size": 1273938026,
+          "sha256": "d36aff56fa2215fd93ffe4e4eb17be8a97fbad16f97f6c96126d79161b5e9b83"
+        }
+      }
     },
     {
       "name": "silero-v5.1.2",
