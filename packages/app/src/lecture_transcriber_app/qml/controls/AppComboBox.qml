@@ -1,0 +1,53 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import "../theme"
+
+ComboBox {
+    id: box
+
+    implicitHeight: Theme.controlHeight
+    leftPadding: Theme.spaceMd
+    rightPadding: 2 * Theme.spaceMd + 16
+    font.pixelSize: Theme.fontBody
+
+    contentItem: AppText {
+        text: box.displayText
+        elide: Text.ElideRight
+        verticalAlignment: Text.AlignVCenter
+    }
+
+    indicator: Icon {
+        x: box.width - width - Theme.spaceMd
+        y: (box.height - height) / 2
+        glyph: "chevron-down"
+        size: 16
+    }
+
+    background: Rectangle {
+        radius: Theme.radiusMd
+        color: Theme.bgInput
+        border.width: 1
+        border.color: box.activeFocus || box.popup.visible ? Theme.accent : Theme.borderStrong
+    }
+
+    popup: Popup {
+        y: box.height + Theme.spaceXs
+        width: box.width
+        implicitHeight: Math.min(contentItem.implicitHeight + 2 * padding, 320)
+        padding: Theme.spaceXs
+
+        contentItem: ListView {
+            clip: true
+            implicitHeight: contentHeight
+            model: box.popup.visible ? box.delegateModel : null
+            currentIndex: box.highlightedIndex
+            ScrollIndicator.vertical: ScrollIndicator {}
+        }
+
+        background: Rectangle {
+            radius: Theme.radiusMd
+            color: Theme.bgApp
+            border.color: Theme.borderDefault
+        }
+    }
+}
