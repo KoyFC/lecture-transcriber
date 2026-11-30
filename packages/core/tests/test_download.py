@@ -106,3 +106,22 @@ def test_concurrent_downloads_end_with_one_valid_file(destination: Path) -> None
             worker.join()
     assert not errors
     assert destination.read_bytes() == PAYLOAD
+
+
+def test_downloads_send_no_credentials_even_when_the_user_has_some(
+    destination: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An expired Hugging Face token must never turn a public download into an HTTP 401."""
+    token_file = tmp_path / "token"
+    token_file.write_text("hf_expired")
+    netrc = tmp_path / "netrc"
+    netrc.write_text("machine 127.0.0.1 login user password hf_expired\n")
+    monkeypatch.setenv("HF_TOKEN", "hf_expired")
+    monkeypatch.setenv("HUGGING_FACE_HUB_TOKEN", "hf_expired")
+    monkeypatch.setenv("HF_TOKEN_PATH", str(token_file))
+    monkeypatch.setenv("NETRC", str(netrc))
+    headers: list[dict[str, str]] = []
+    with serve_bytes(PAYLOAD, request_headers=headers) as url:
+        Downloader().download(remote_at(url), destination)
+    assert headers
+    assert all("Authorization" not in sent for sent in headers)

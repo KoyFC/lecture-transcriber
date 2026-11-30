@@ -17,10 +17,11 @@ from pathlib import Path
 from typing import Any
 
 from lecture_transcriber_core.audio.capture import AudioSource, FileSource, list_microphones
-from lecture_transcriber_core.engine.errors import EngineNotFoundError
-from lecture_transcriber_core.engine.launch import EngineLaunch, prepare_engine
+from lecture_transcriber_core.engine.devices import parse_vulkan_devices
+from lecture_transcriber_core.engine.errors import EngineError, EngineNotFoundError
+from lecture_transcriber_core.engine.launch import EngineLaunch, prepare_engine, probe_log
 from lecture_transcriber_core.engine.locate import find_whisper_server
-from lecture_transcriber_core.engines import ensure_whisper_server
+from lecture_transcriber_core.engines import EngineStore, ensure_whisper_server
 from lecture_transcriber_core.export import render
 from lecture_transcriber_core.importer import import_audio
 from lecture_transcriber_core.index import Index
@@ -34,7 +35,10 @@ from lecture_transcriber_core.subjects import DEFAULT_COLOR, SubjectStore
 Emit = Callable[[dict[str, Any]], None]
 OpenSource = Callable[[Recording, str | None], AudioSource]
 
-_SLOW_COMMANDS = {"install"}  # answered from a thread so that other requests are not held up
+_SLOW_COMMANDS = {
+    "install",
+    "engines.install",
+}  # answered from a thread so that other requests are not held up
 
 
 def _installed_command(variant: str) -> list[str]:
@@ -54,6 +58,7 @@ class Daemon:
         subjects: SubjectStore,
         command_for: Callable[[str], list[str]] = _installed_command,
         open_source: OpenSource = lambda recording, device: open_microphone(recording, device),
+        engine_store: EngineStore | None = None,
     ) -> None:
         self._emit = emit
         self._recordings = recordings
@@ -62,6 +67,7 @@ class Daemon:
         self._subjects = subjects
         self._command_for = command_for
         self._open_source = open_source
+        self._engine_store = engine_store or EngineStore.default()
         self._settings = Settings.load()
         self._live: LiveRecording | None = None
         self._live_launch: EngineLaunch | None = None
@@ -135,24 +141,58 @@ class Daemon:
             if s.name != VAD_MODEL
         ]
 
+    def _progress(self, item: str) -> Callable[[int, int], None]:
+        return lambda done, total: self._emit(
+            {"event": "progress", "stage": "install", "item": item, "done": done, "total": total}
+        )
+
     def _cmd_install(self, model: str) -> None:
         """Download the engine, the voice activity model and ``model``, reporting progress."""
-
-        def progress(item: str) -> Callable[[int, int], None]:
-            return lambda done, total: self._emit(
-                {
-                    "event": "progress",
-                    "stage": "install",
-                    "item": item,
-                    "done": done,
-                    "total": total,
-                }
-            )
-
         for variant in ("cpu", "vulkan"):
-            ensure_whisper_server(variant, progress(f"engine-{variant}"))
-        self._models.ensure_installed(VAD_MODEL, progress("vad"))
-        self._models.ensure_installed(model, progress(model))
+            ensure_whisper_server(variant, self._progress(f"engine-{variant}"))
+        self._models.ensure_installed(VAD_MODEL, self._progress("vad"))
+        self._models.ensure_installed(model, self._progress(model))
+        if self._engine_store.is_installed("openvino"):
+            self._models.ensure_openvino_encoder(model, self._progress(f"{model}-encoder"))
+
+    def _cmd_engines_list(self) -> list[dict[str, Any]]:
+        """The optional engines (cuda, openvino) published for this platform."""
+        store = self._engine_store
+        return [
+            {"variant": variant, "size": remote.size, "installed": store.is_installed(variant)}
+            for variant, remote in store.optional().items()
+        ]
+
+    def _cmd_engines_install(self, variant: str) -> None:
+        if variant not in self._engine_store.optional():
+            raise ValueError(f"there is no optional engine {variant!r}")
+        self._engine_store.ensure_installed(variant, self._progress(f"engine-{variant}"))
+        if variant == "openvino" and self._installed(self._settings.model):
+            assert self._settings.model is not None
+            model = self._settings.model
+            self._models.ensure_openvino_encoder(model, self._progress(f"{model}-encoder"))
+
+    def _cmd_engines_remove(self, variant: str) -> None:
+        if variant not in self._engine_store.optional():
+            raise ValueError(f"there is no optional engine {variant!r}")
+        self._engine_store.remove(variant)
+
+    def _cmd_devices_gpus(self) -> list[dict[str, Any]]:
+        """The GPUs the Vulkan engine sees (none until it and the chosen model are installed)."""
+        model = self._settings.model
+        if not self._installed(model):
+            return []
+        assert model is not None
+        try:
+            log = probe_log(
+                self._command_for("vulkan"), self._models.path_of(self._models.spec(model))
+            )
+        except EngineError:
+            return []
+        return [
+            {"name": d.name, "nvidia": d.nvidia, "intel": d.intel}
+            for d in parse_vulkan_devices(log)
+        ]
 
     # --- recordings ---
 

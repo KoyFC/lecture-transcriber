@@ -55,8 +55,10 @@ lectures, system audio capture, macOS support.
 
 ## Extra · More engine backends
 No specific order; any of these can be done at any time.
-- [ ] CUDA build of `whisper-server` (the engine workflow builds Vulkan and CPU today, and the CUDA package measured 842 MB in phase 0)
-- [ ] OpenVINO build of `whisper-server` (Intel CPUs, integrated GPUs and NPUs)
+- [x] CUDA build of `whisper-server` (architectures 75, 86 and 89)
+- [x] OpenVINO build of `whisper-server` (Intel CPUs, integrated GPUs and NPUs; it speeds up the encoder only)
+- [x] Choose the engine in `auto` and `gpu` (CUDA, Vulkan, OpenVINO, CPU), download the OpenVINO encoders with the models and offer both engines in Settings
+- [ ] Publish the CUDA and OpenVINO builds in a release and add them to `catalog/engines.json`; until then Settings does not offer them
 
 ## Undecided
 Class schedules and automatic recording; syncing with a phone or across computers.

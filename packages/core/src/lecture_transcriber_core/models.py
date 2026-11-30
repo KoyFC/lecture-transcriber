@@ -5,6 +5,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from importlib import resources
 from pathlib import Path
+from typing import Any
 
 from lecture_transcriber_core.download import Downloader, ProgressCallback
 from lecture_transcriber_core.paths import models_dir
@@ -25,6 +26,13 @@ class ModelSpec:
     name: str
     filename: str
     remote: RemoteFile
+    openvino_encoder: tuple[RemoteFile, RemoteFile] | None = None  # the .xml and the .bin
+
+
+def _encoder(entry: dict[str, Any] | None) -> tuple[RemoteFile, RemoteFile] | None:
+    if entry is None:
+        return None
+    return tuple(RemoteFile(f["url"], f["size"], f["sha256"]) for f in (entry["xml"], entry["bin"]))  # type: ignore[return-value]
 
 
 def load_catalog() -> dict[str, ModelSpec]:
@@ -36,6 +44,7 @@ def load_catalog() -> dict[str, ModelSpec]:
             name=entry["name"],
             filename=entry["filename"],
             remote=RemoteFile(entry["url"], entry["size"], entry["sha256"]),
+            openvino_encoder=_encoder(entry.get("openvino_encoder")),
         )
         for entry in entries
     }
@@ -77,3 +86,22 @@ class ModelStore:
         """Download the named model if needed and return its verified path."""
         spec = self.spec(name)
         return self._downloader.download(spec.remote, self.path_of(spec), progress)
+
+    def _encoder_files(self, spec: ModelSpec) -> list[tuple[RemoteFile, Path]]:
+        """Where whisper.cpp looks for the encoder: next to the model, named after it."""
+        if spec.openvino_encoder is None:
+            return []
+        stem = self.path_of(spec).with_suffix("")
+        files = zip(spec.openvino_encoder, ("xml", "bin"), strict=True)
+        return [
+            (remote, Path(f"{stem}-encoder-openvino.{extension}")) for remote, extension in files
+        ]
+
+    def encoder_installed(self, spec: ModelSpec) -> bool:
+        files = self._encoder_files(spec)
+        return bool(files) and all(remote.is_satisfied_by(path) for remote, path in files)
+
+    def ensure_openvino_encoder(self, name: str, progress: ProgressCallback | None = None) -> None:
+        """Download the OpenVINO encoder of the named model, if it has one."""
+        for remote, path in self._encoder_files(self.spec(name)):
+            self._downloader.download(remote, path, progress)

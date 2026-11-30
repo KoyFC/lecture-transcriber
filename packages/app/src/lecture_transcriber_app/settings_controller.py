@@ -6,6 +6,7 @@ from PySide6.QtCore import Property, QObject, Signal, Slot
 
 from lecture_transcriber_app.core_client import CoreClient
 
+_MEGABYTE = 1024 * 1024
 LANGUAGES = ["auto", "en", "es", "fr", "de", "it", "pt"]
 DEVICES = ["auto", "gpu", "cpu"]
 
@@ -19,7 +20,9 @@ class SettingsController(QObject):
         self._values: dict[str, Any] = {}
         self._microphones: list[str] = []
         self._models: list[dict[str, Any]] = []
-        self._installing = ""  # the model being downloaded
+        self._engines: list[dict[str, Any]] = []  # the optional ones, as the core lists them
+        self._gpus: list[dict[str, Any]] = []
+        self._installing = ""  # the model or engine being downloaded
         self._progress = 0.0
         self._message = ""
         core.eventReceived.connect(self._on_event)
@@ -31,6 +34,22 @@ class SettingsController(QObject):
     @Property(list, notify=changed)  # type: ignore[arg-type]
     def models(self) -> list[dict[str, Any]]:
         return self._models
+
+    @Property(list, notify=changed)  # type: ignore[arg-type]
+    def engines(self) -> list[dict[str, Any]]:
+        """The optional engines, each with a label and whether to suggest it for this computer."""
+        hints = {
+            "cuda": any(gpu["nvidia"] for gpu in self._gpus),
+            "openvino": any(gpu["intel"] for gpu in self._gpus),
+        }
+        return [
+            {
+                **engine,
+                "label": f"{engine['variant']} ({engine['size'] // _MEGABYTE} MB)"
+                + (" - suits your GPU" if hints.get(engine["variant"]) else ""),
+            }
+            for engine in self._engines
+        ]
 
     @Property(list, constant=True)  # type: ignore[arg-type]
     def languages(self) -> list[str]:
@@ -61,6 +80,8 @@ class SettingsController(QObject):
         self._core.call("settings.get", {}, self._on_values)
         self._core.call("devices.microphones", {}, self._on_microphones)
         self._core.call("models.list", {}, self._on_models)
+        self._core.call("engines.list", {}, self._on_engines)
+        self._core.call("devices.gpus", {}, self._on_gpus)
 
     @Slot(str, "QVariant")
     def choose(self, name: str, value: Any) -> None:
@@ -76,6 +97,22 @@ class SettingsController(QObject):
         self._installing, self._progress, self._message = model, 0.0, ""
         self.changed.emit()
         self._core.call("install", {"model": model}, lambda reply: self._on_installed(model, reply))
+
+    @Slot(str)
+    def installEngine(self, variant: str) -> None:
+        self._installing, self._progress, self._message = variant, 0.0, ""
+        self.changed.emit()
+        self._core.call("engines.install", {"variant": variant}, self._on_engine_changed)
+
+    @Slot(str)
+    def removeEngine(self, variant: str) -> None:
+        self._core.call("engines.remove", {"variant": variant}, self._on_engine_changed)
+
+    def _on_engine_changed(self, reply: dict[str, Any]) -> None:
+        self._installing = ""
+        self._message = "" if reply["ok"] else reply["error"]
+        self.load()
+        self.changed.emit()
 
     def _on_installed(self, model: str, reply: dict[str, Any]) -> None:
         self._installing = ""
@@ -103,6 +140,16 @@ class SettingsController(QObject):
                 {**m, "label": m["name"] + ("" if m["installed"] else " (download)")}
                 for m in reply["result"]
             ]
+            self.changed.emit()
+
+    def _on_engines(self, reply: dict[str, Any]) -> None:
+        if reply["ok"]:
+            self._engines = reply["result"]
+            self.changed.emit()
+
+    def _on_gpus(self, reply: dict[str, Any]) -> None:
+        if reply["ok"]:
+            self._gpus = reply["result"]
             self.changed.emit()
 
     def _on_event(self, event: dict[str, Any]) -> None:

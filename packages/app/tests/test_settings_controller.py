@@ -18,6 +18,7 @@ SCRIPT = """
 import sys, json
 values = {'microphone': None, 'language': 'auto', 'model': None, 'device': 'auto'}
 installed = {'tiny': True, 'small': False}
+cuda = {'installed': False}
 def send(message):
     print(json.dumps(message), flush=True)
 for line in sys.stdin:
@@ -28,6 +29,14 @@ for line in sys.stdin:
     if r['cmd'] == 'install':
         send({'event': 'progress', 'stage': 'install', 'item': 'small', 'done': 1, 'total': 4})
         installed['small'] = True
+    if r['cmd'] == 'engines.install':
+        cuda['installed'] = True
+    if r['cmd'] == 'engines.remove':
+        cuda['installed'] = False
+    if r['cmd'] == 'engines.list':
+        result = [{'variant': 'cuda', 'size': 629145600, **cuda}]
+    if r['cmd'] == 'devices.gpus':
+        result = [{'name': 'NVIDIA RTX', 'nvidia': True, 'intel': False}]
     if r['cmd'] in ('settings.get', 'settings.set'):
         result = values
     if r['cmd'] == 'devices.microphones':
@@ -57,6 +66,10 @@ def values(settings: SettingsController) -> dict[str, Any]:
 
 def models(settings: SettingsController) -> list[dict[str, Any]]:
     return cast(list[dict[str, Any]], settings.models)
+
+
+def engines(settings: SettingsController) -> list[dict[str, Any]]:
+    return cast(list[dict[str, Any]], settings.engines)
 
 
 def started() -> tuple[CoreClient, SettingsController]:
@@ -101,4 +114,16 @@ def test_the_system_default_microphone_is_saved_as_null(qt_app: QGuiApplication)
     wait_until(lambda: values(settings).get("microphone") == "USB mic")
     settings.choose("microphone", None)
     wait_until(lambda: values(settings).get("microphone") is None)
+    core.shutdown()
+
+
+def test_an_optional_engine_is_offered_downloaded_and_removed(qt_app: QGuiApplication) -> None:
+    core, settings = started()
+    wait_until(lambda: any("suits your GPU" in e["label"] for e in engines(settings)))
+    assert engines(settings)[0]["label"] == "cuda (600 MB) - suits your GPU"
+    settings.installEngine("cuda")
+    wait_until(lambda: engines(settings)[0]["installed"])
+    assert str(settings.installing) == ""
+    settings.removeEngine("cuda")
+    wait_until(lambda: not engines(settings)[0]["installed"])
     core.shutdown()

@@ -124,6 +124,134 @@ one of them with a rare word.
 
 The index is not measured with real transcripts, only with generated text.
 
+## CUDA engine
+Same machine, 2026-11-30. whisper.cpp v1.9.6 built with CUDA 13.5 and GCC 16.2
+(`tools/build_engine.py cuda`, architectures `75;80;86;89;120`). Audio: the first 7 minutes of
+LibriVox's *Alice's Adventures in Wonderland*, chapter 1 (continuous speech, no silences), language
+`en`, VAD on, beam size 5, `tools/measure_rtf.py`. These numbers use the options of the final
+pass and a different audio, so they are not comparable with the RTF table of the phase 1 spike.
+
+| Model | Device | RTF (warm) |
+|---|---|---|
+| small | CPU, 4 threads (the server default) | 0.23 |
+| small | CPU, `-t 8` | 0.156 |
+| small | CPU, `-t 16` | 0.16 to 0.18 |
+| small | RTX 3060, Vulkan `-dev 1` | 0.033 |
+| small | RTX 3060, CUDA | 0.025 |
+| large-v3-turbo | RTX 3060, Vulkan `-dev 1` | 0.028 |
+| large-v3-turbo | RTX 3060, CUDA | 0.029 |
+
+- CUDA is 24% faster than Vulkan with `small` and the same with `large-v3-turbo`.
+- With `tiny.en` loaded the CUDA server uses 340 MB of RAM (USS) and 328 MiB of GPU memory.
+- `whisper-server` runs with `min(4, cores)` threads unless `-t` is given. The engine launch does
+  not pass it, so the CPU runs use 4 of the 16 threads.
+- FlashAttention matters: `-nfa` at runtime gives 0.032 (`small`) and 0.040 (`large-v3-turbo`), and
+  building with `GGML_CUDA_FA=OFF` gives 0.14 to 0.16. Keep the default.
+
+### Package size
+| File | Size |
+|---|---|
+| `libcublasLt` | 527 MB |
+| `libggml-cuda` (5 architectures) | 239 MB |
+| `libcublas` | 55 MB |
+| everything else | about 20 MB |
+| Unpacked | 842 MB |
+| `.tar.gz` | 640 MB |
+| `.tar.xz` | 591 MB |
+
+- `libggml-cuda` is 74 MB with only `86`, so each architecture adds about 40 MB. cuBLAS cannot be
+  made smaller, and compression saves less than 10%.
+- `GGML_CUDA_COMPRESSION_MODE` already defaults to `size`.
+
+### Build time
+| Build | Wall time (16 cores) |
+|---|---|
+| 5 architectures | 30 min 55 s (25,880 s of CPU, 7.2 hours) |
+| `86` only | 7 min 11 s |
+| `86`, only `f16-f16` FlashAttention kernels | 7 min 54 s, same RTF |
+
+- The time grows with the number of architectures (about 86 CPU-minutes each). A GitHub runner has
+  4 cores, so five architectures would take around 1.8 hours there if its cores were as fast as
+  these (not measured).
+- `ccache` was active on this machine; the figures above are from builds that did not hit it.
+
+### The sibling project
+`class-transcripter` runs faster-whisper 1.2.1 (CTranslate2 4.9.1) with its own `Transcriptor`,
+beam size 5 and its VAD filter, on the same audio:
+
+| Model | Device | RTF |
+|---|---|---|
+| small | RTX 3060, float16 | 0.019 |
+| large-v3-turbo | RTX 3060, float16 | 0.025 to 0.027 |
+| small | CPU (16 threads), int8 | 0.077 |
+
+On the GPU `whisper-server` is a third slower with `small` and about the same with
+`large-v3-turbo`. On the CPU it is two to three times slower (int8 against fp16 weights, and the
+4 default threads).
+
+## OpenVINO engine
+Same machine, 2026-11-30 (Intel UHD Graphics of the i7-11800H, no NPU). whisper.cpp v1.9.6 built
+with OpenVINO 2026.4.1 (`tools/build_engine.py openvino`, Ubuntu 22.04 archive, 1 min 50 s on 16
+cores). Same options and audio as the CUDA section; `large-v3-turbo` uses only the first 2
+minutes. OpenVINO only runs the encoder: the decoder stays on the CPU, which is why `-t` still
+matters. The encoders are the `openvino_encoder_model.xml` and `.bin` of
+`OpenVINO/whisper-<model>-fp16-ov` on Hugging Face, renamed to `ggml-<model>-encoder-openvino.*`
+and put next to the ggml model. The Intel GPU needs the OpenCL driver (`intel-compute-runtime`
+26.40, which was not installed here, so it was unpacked into a temporary folder).
+
+| Model | Device | RTF (warm), 4 threads | RTF (warm), `-t 8` |
+|---|---|---|---|
+| tiny.en | CPU | | 0.036 |
+| tiny.en | OpenVINO, CPU | | 0.032 |
+| small | CPU | 0.224 | 0.156 |
+| small | OpenVINO, CPU | 0.169 | 0.126 |
+| small | OpenVINO, GPU (UHD) | 0.159 | 0.125 |
+| small | Vulkan, GPU (UHD) | 0.216 | |
+| large-v3-turbo | CPU | | 0.414 |
+| large-v3-turbo | OpenVINO, CPU | | 0.231 |
+| large-v3-turbo | OpenVINO, GPU (UHD) | | 0.188 |
+
+- The speedup grows with the encoder: 1.1 times with `tiny.en`, 1.2 to 1.3 with `small`, 1.8 with
+  `large-v3-turbo` on the CPU and 2.2 on the integrated GPU.
+- The renamed Hugging Face encoders work, and the log says `OpenVINO model loaded`. The text of
+  `small` matches the CPU build for 99.66% of its words on the CPU (1166 words in both) and 96.7%
+  on the GPU. The GPU differs more, probably from fp16 arithmetic.
+- The first run on a device is slower to load (5.5 s for `large-v3-turbo` on the GPU against
+  1.2 s without OpenVINO) because OpenVINO compiles the model for it.
+
+### Package size
+| | |
+|---|---|
+| Unpacked | 282 MB |
+| `.tar.gz` | 97 MB |
+| Intel NPU compiler | 137 MB of those |
+| CPU plugin, GPU plugin, core | 57, 38 and 18 MB |
+
+### Encoder sizes (fp16, from Hugging Face)
+`tiny.en` 16 MB, `small` 172 MB, `large-v3-turbo` 1.27 GB.
+
+### Intel Core Ultra 7 258V (Arc 140V GPU and NPU)
+2026-11-30, Fedora, the Linux OpenVINO build from the Engine Binaries workflow. The first 7
+minutes of the same audio, VAD on, beam size 5. Warm RTF.
+
+| Model | Device | Threads | RTF (warm) |
+|---|---|---|---|
+| small | CPU | 8 | 0.199 |
+| small | OpenVINO, CPU | 4 | 0.189 |
+| small | OpenVINO, NPU | 4 | 0.206 |
+| small | OpenVINO, GPU (Arc 140V) | 4 | 0.135 |
+| large-v3-turbo | CPU | 8 | 0.481 |
+| large-v3-turbo | OpenVINO, GPU (Arc 140V) | 8 | 0.132 |
+
+- The GPU is 1.5 times faster than the CPU with `small` and 3.6 times with `large-v3-turbo`, so
+  `large-v3-turbo` on the GPU costs about the same as `small`.
+- The CPU and the NPU gain nothing with `small`. The NPU took as long as the CPU to load, so it
+  may have fallen back to the CPU; the server log was not checked.
+- Loading `large-v3-turbo` takes 3.5 s with OpenVINO on the GPU against 1.1 s without.
+
+### Not measured
+The NPU log, the CPU and the NPU with 8 threads, and Windows.
+
 ## Not measured yet
 Windows; larger models; the peak during a long transcription; the window and the engine together; the window with the GPU renderer and Controls.
 

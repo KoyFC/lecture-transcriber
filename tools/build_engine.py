@@ -1,6 +1,9 @@
 """Build whisper-server for the current platform.
 
-Usage: python tools/build_engine.py <cpu|vulkan|cuda> <whisper.cpp dir> <output dir>
+Usage: python tools/build_engine.py <cpu|vulkan|cuda|openvino> <whisper.cpp dir> <output dir>
+
+The openvino variant needs the OpenVINO archive extracted and its ``setupvars`` script sourced
+(it sets ``INTEL_OPENVINO_DIR``).
 """
 
 import json
@@ -22,18 +25,16 @@ COMMON_FLAGS = [
     "-DGGML_BACKEND_DL=ON",
     "-DGGML_CPU_ALL_VARIANTS=ON",
     "-DBUILD_SHARED_LIBS=ON",
+    "-G",
+    "Ninja",  # on Windows too, so that ccache works (Visual Studio generators do not support it)
 ]
 if not WINDOWS:
-    COMMON_FLAGS += [
-        "-G",
-        "Ninja",
-        "-DCMAKE_BUILD_WITH_INSTALL_RPATH=ON",
-        "-DCMAKE_INSTALL_RPATH=$ORIGIN",
-    ]
+    COMMON_FLAGS += ["-DCMAKE_BUILD_WITH_INSTALL_RPATH=ON", "-DCMAKE_INSTALL_RPATH=$ORIGIN"]
 BACKEND_FLAGS = {
     "cpu": [],
     "vulkan": ["-DGGML_VULKAN=ON"],
-    "cuda": ["-DGGML_CUDA=ON", "-DCMAKE_CUDA_ARCHITECTURES=75;80;86;89;120"],
+    "cuda": ["-DGGML_CUDA=ON", "-DCMAKE_CUDA_ARCHITECTURES=75;86;89"],
+    "openvino": ["-DWHISPER_OPENVINO=ON"],
 }
 CUDA_LIBRARIES = (
     ["cudart64_*.dll", "cublas64_*.dll", "cublasLt64_*.dll"]
@@ -59,6 +60,29 @@ def copy_cuda_libraries(out: Path) -> None:
     (out / "NOTICE-CUDA.txt").write_text(CUDA_NOTICE, encoding="utf-8")
 
 
+def copy_openvino_libraries(out: Path) -> None:
+    """Copy the OpenVINO runtime (core, CPU, GPU and NPU plugins, IR reader, TBB)."""
+    root = Path(os.environ["INTEL_OPENVINO_DIR"]) / "runtime"
+    if WINDOWS:
+        lib, tbb = root / "bin" / "intel64" / "Release", root / "3rdparty" / "tbb" / "bin"
+        libraries = [lib / "openvino.dll", lib / "openvino_ir_frontend.dll", tbb / "tbb12.dll"]
+        plugins = lib.glob("openvino_intel_*.dll")
+    else:
+        lib, tbb = root / "lib" / "intel64", root / "3rdparty" / "tbb" / "lib"
+        sonames = [
+            min(folder.glob(pattern), key=lambda p: len(p.name))  # not the full version
+            for folder, pattern in [
+                (lib, "libopenvino.so.*"),
+                (lib, "libopenvino_ir_frontend.so.*"),
+                (tbb, "libtbb.so.*"),
+            ]
+        ]
+        libraries, plugins = sonames, lib.glob("libopenvino_intel_*.so")
+    for library in [*libraries, *plugins]:
+        shutil.copy(library, out / library.name)  # copies the file a symlink points to
+    shutil.copy(root.parent / "docs" / "licensing" / "LICENSE", out / "LICENSE-openvino.txt")
+
+
 def main() -> None:
     variant, source, out = sys.argv[1], Path(sys.argv[2]).resolve(), Path(sys.argv[3])
     version = dict(line.split("=", 1) for line in VERSION_FILE.read_text().split())
@@ -72,10 +96,12 @@ def main() -> None:
     )
 
     shutil.rmtree(out, ignore_errors=True)
-    shutil.copytree(build / "bin" / ("Release" if WINDOWS else ""), out, symlinks=True)
+    shutil.copytree(build / "bin", out, symlinks=True)
     shutil.copy(source / "LICENSE", out / "LICENSE-whisper.cpp")
     if variant == "cuda":
         copy_cuda_libraries(out)
+    if variant == "openvino":
+        copy_openvino_libraries(out)
     info = {
         "whisper_cpp_tag": version["tag"],
         "whisper_cpp_commit": version["commit"],

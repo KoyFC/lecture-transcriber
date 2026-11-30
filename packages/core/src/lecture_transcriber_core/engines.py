@@ -12,6 +12,7 @@ from pathlib import Path
 
 from lecture_transcriber_core.download import Downloader, ProgressCallback
 from lecture_transcriber_core.engine.errors import EngineNotFoundError
+from lecture_transcriber_core.engine.launch import OPTIONAL_VARIANTS
 from lecture_transcriber_core.engine.locate import EXECUTABLE, OVERRIDE_ENV, find_whisper_server
 from lecture_transcriber_core.paths import engines_dir
 from lecture_transcriber_core.remote_file import RemoteFile
@@ -40,7 +41,7 @@ def _extract(archive: Path, destination: Path) -> None:
 
 
 class EngineStore:
-    """Keeps one verified, unpacked build of whisper-server per variant (cpu, vulkan)."""
+    """Keeps one verified, unpacked build of whisper-server per variant (cpu, vulkan, cuda, ...)."""
 
     def __init__(
         self,
@@ -57,6 +58,19 @@ class EngineStore:
     @classmethod
     def default(cls) -> "EngineStore":
         return cls(engines_dir(), load_engine_catalog(), Downloader(), current_platform())
+
+    def optional(self) -> dict[str, RemoteFile]:
+        """The optional builds (cuda, openvino) that are published for this platform."""
+        keys = {variant: f"{self._platform}-{variant}" for variant in OPTIONAL_VARIANTS}
+        return {
+            variant: self._catalog[key] for variant, key in keys.items() if key in self._catalog
+        }
+
+    def is_installed(self, variant: str) -> bool:
+        return (self._folder / variant / EXECUTABLE).is_file()
+
+    def remove(self, variant: str) -> None:
+        shutil.rmtree(self._folder / variant, ignore_errors=True)
 
     def ensure_installed(self, variant: str, progress: ProgressCallback | None = None) -> Path:
         """Return the binary of ``variant``, downloading and unpacking it if it is not current."""

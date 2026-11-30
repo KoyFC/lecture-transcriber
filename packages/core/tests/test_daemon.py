@@ -15,6 +15,7 @@ from lecture_transcriber_core.audio import SAMPLE_RATE
 from lecture_transcriber_core.audio.capture import FileSource
 from lecture_transcriber_core.daemon import Daemon
 from lecture_transcriber_core.download import Downloader
+from lecture_transcriber_core.engines import EngineStore
 from lecture_transcriber_core.index import Index
 from lecture_transcriber_core.models import VAD_MODEL, ModelSpec, ModelStore
 from lecture_transcriber_core.paths import DATA_DIR_ENV
@@ -63,6 +64,7 @@ class Harness:
             SubjectStore(tmp_path / "subjects.json"),
             command_for=lambda variant: [*FAKE_SERVER, f"--build-{variant}"],
             open_source=lambda _recording, _device: FileSource(audio_file, speed=1000),
+            engine_store=EngineStore(tmp_path / "engines", {}, Downloader(), "linux"),
         )
 
     def call(self, cmd: str, **args: Any) -> dict[str, Any]:
@@ -110,6 +112,22 @@ def test_setup_status_reports_what_is_installed(harness: Harness) -> None:
     assert status["model_installed"] is False  # no model chosen yet
     harness.call("settings.set", model="small")
     assert harness.call("setup.status")["result"]["model_installed"] is True
+
+
+def test_engines_list_is_empty_while_no_optional_build_is_published(harness: Harness) -> None:
+    assert harness.call("engines.list")["result"] == []
+    assert harness.call("engines.install", variant="cuda")["ok"] is False
+    assert harness.call("engines.remove", variant="cuda")["ok"] is False
+
+
+def test_gpus_are_listed_once_the_model_is_installed(
+    harness: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FAKE_PRINT_FILE", str(Path(__file__).parent / "data/vulkan_devices.log"))
+    assert harness.call("devices.gpus")["result"] == []  # no model chosen yet
+    harness.call("settings.set", model="small")
+    gpus = harness.call("devices.gpus")["result"]
+    assert [(g["nvidia"], g["intel"]) for g in gpus] == [(False, True), (True, False)]
 
 
 def test_models_list_hides_the_voice_activity_model(harness: Harness) -> None:
