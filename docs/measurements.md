@@ -125,6 +125,9 @@ one of them with a rare word.
 The index is not measured with real transcripts, only with generated text.
 
 ## CUDA engine
+CUDA was measured and then not shipped: the gain over Vulkan was small for a 640 MB download and
+a long CI build. The build code is in the history of `tools/build_engine.py` and `engine.yml`.
+
 Same machine, 2026-11-30. whisper.cpp v1.9.6 built with CUDA 13.5 and GCC 16.2
 (`tools/build_engine.py cuda`, architectures `75;80;86;89;120`). Audio: the first 7 minutes of
 LibriVox's *Alice's Adventures in Wonderland*, chapter 1 (continuous speech, no silences), language

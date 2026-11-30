@@ -38,15 +38,12 @@ class SettingsController(QObject):
     @Property(list, notify=changed)  # type: ignore[arg-type]
     def engines(self) -> list[dict[str, Any]]:
         """The optional engines, each with a label and whether to suggest it for this computer."""
-        hints = {
-            "cuda": any(gpu["nvidia"] for gpu in self._gpus),
-            "openvino": any(gpu["intel"] for gpu in self._gpus),
-        }
+        suits = any(gpu["intel"] for gpu in self._gpus)  # the only optional engine is OpenVINO
         return [
             {
                 **engine,
                 "label": f"{engine['variant']} ({engine['size'] // _MEGABYTE} MB)"
-                + (" - suits your GPU" if hints.get(engine["variant"]) else ""),
+                + (" - suits your GPU" if suits else ""),
             }
             for engine in self._engines
         ]

@@ -4,12 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from lecture_transcriber_core.engine.devices import (
-    CudaDevice,
-    VulkanDevice,
-    parse_cuda_devices,
-    parse_vulkan_devices,
-)
+from lecture_transcriber_core.engine.devices import VulkanDevice, parse_vulkan_devices
 from lecture_transcriber_core.engine.errors import EngineNotFoundError, EngineStartError
 from lecture_transcriber_core.engine.launch import prepare_engine
 
@@ -54,17 +49,11 @@ def test_the_real_device_list_is_parsed() -> None:
 
 def test_a_log_without_devices_gives_an_empty_list() -> None:
     assert parse_vulkan_devices("whisper_init: no GPU found\n") == []
-    assert parse_cuda_devices("whisper_init: no GPU found\n") == []
 
 
 def test_intel_devices_are_recognized_by_name() -> None:
     devices = parse_vulkan_devices((DATA / "vulkan_devices.log").read_text())
     assert [d.intel for d in devices] == [True, False]
-
-
-def test_the_real_cuda_device_list_is_parsed() -> None:
-    devices = parse_cuda_devices((DATA / "cuda_devices.log").read_text())
-    assert devices == [CudaDevice(0, "NVIDIA GeForce RTX 3060 Laptop GPU")]
 
 
 def test_cpu_is_forced_without_looking_for_gpus() -> None:
@@ -104,28 +93,6 @@ def test_gpu_does_not_hide_a_vulkan_failure(monkeypatch: pytest.MonkeyPatch) -> 
 def test_gpu_fails_when_there_is_no_gpu() -> None:
     with pytest.raises(EngineStartError, match="no Vulkan GPU"):
         _prepare("gpu")
-
-
-def test_cuda_comes_before_vulkan(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("FAKE_PRINT_FILE_VULKAN", str(DATA / "vulkan_devices.log"))
-    monkeypatch.setenv("FAKE_PRINT_FILE_CUDA", str(DATA / "cuda_devices.log"))
-    args, description = _prepare("auto")
-    assert args == ["--vad-model", "vad.bin"]
-    assert description == "cuda: NVIDIA GeForce RTX 3060 Laptop GPU"
-
-
-def test_a_cuda_build_that_is_not_installed_is_skipped(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("FAKE_PRINT_FILE", str(DATA / "vulkan_devices.log"))
-    command_for = _only_installed("cpu", "vulkan")
-    assert _prepare("auto", command_for)[1].startswith("vulkan:")
-
-
-def test_a_cuda_build_without_a_device_falls_through_to_vulkan(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setenv("FAKE_PRINT_FILE", str(DATA / "vulkan_devices.log"))
-    monkeypatch.setenv("FAKE_PRINT_FILE_CUDA", str(DATA / "vulkan_devices.log"))
-    assert _prepare("auto")[1].startswith("vulkan:")
 
 
 def test_an_intel_gpu_runs_the_encoder_with_openvino(

@@ -28,7 +28,7 @@ uv run pytest
 
 Try it from the command line. The engine and the models are downloaded the first time they are
 needed (or set `LECTURE_TRANSCRIBER_WHISPER_SERVER` to use your own `whisper-server`;
-`python tools/build_engine.py <cpu|vulkan|cuda|openvino> <whisper.cpp dir> <out dir>` builds one).
+`python tools/build_engine.py <cpu|vulkan|openvino> <whisper.cpp dir> <out dir>` builds one).
 
 ```bash
 uv run lecture-transcriber-core import lecture.mp3 --model small --language en

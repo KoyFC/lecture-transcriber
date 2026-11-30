@@ -102,12 +102,12 @@ def test_optional_builds_are_listed_installed_and_removed(tmp_path: Path) -> Non
     archive = _tar_gz({EXECUTABLE: b"binary"})
     with serve_bytes(archive) as url:
         remote = RemoteFile(url, len(archive), hashlib.sha256(archive).hexdigest())
-        catalog = {"linux-cpu": remote, "linux-cuda": remote, "windows-openvino": remote}
+        catalog = {"linux-cpu": remote, "linux-openvino": remote, "windows-openvino": remote}
         store = EngineStore(tmp_path, catalog, Downloader(), "linux")
-        assert list(store.optional()) == ["cuda"]  # not cpu, and not another platform's
-        assert not store.is_installed("cuda")
-        store.ensure_installed("cuda")
-    assert store.is_installed("cuda")
-    store.remove("cuda")
-    assert not store.is_installed("cuda")
-    store.remove("cuda")  # removing what is not there is not an error
+        assert list(store.optional()) == ["openvino"]  # not cpu, and not another platform's
+        assert not store.is_installed("openvino")
+        store.ensure_installed("openvino")
+    assert store.is_installed("openvino")
+    store.remove("openvino")
+    assert not store.is_installed("openvino")
+    store.remove("openvino")  # removing what is not there is not an error

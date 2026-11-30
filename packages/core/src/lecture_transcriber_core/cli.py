@@ -82,7 +82,7 @@ def _print_event(event: dict[str, Any]) -> None:
 
 
 def _command_for(variant: str) -> list[str]:
-    """Download the common builds; use the optional ones (cuda, openvino) only if installed."""
+    """Download the common builds; use the optional one (openvino) only if installed."""
     if variant in OPTIONAL_VARIANTS:
         return [str(find_whisper_server(variant))]
     return [str(ensure_whisper_server(variant, _progress))]
@@ -164,7 +164,7 @@ def build_parser() -> argparse.ArgumentParser:
     transcribe = commands.add_parser("transcribe", help="transcribe an audio file")
     transcribe.add_argument("audio", type=Path)
     transcribe.add_argument("--model", required=True, help="catalog model name, e.g. tiny.en")
-    transcribe.add_argument("--variant", choices=["cpu", "vulkan", "cuda"], default="cpu")
+    transcribe.add_argument("--variant", choices=["cpu", "vulkan"], default="cpu")
     transcribe.add_argument("--language", default="auto", help='language code, or "auto"')
     transcribe.set_defaults(run=_transcribe)
 

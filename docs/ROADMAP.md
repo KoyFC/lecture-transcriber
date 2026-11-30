@@ -55,10 +55,16 @@ lectures, system audio capture, macOS support.
 
 ## Extra · More engine backends
 No specific order; any of these can be done at any time.
-- [x] CUDA build of `whisper-server` (architectures 75, 86 and 89)
+- [x] CUDA build of `whisper-server`: built and measured, then dropped. On an RTX 3060 it was 24% faster than Vulkan with `small` and the same with `large-v3-turbo`, for a 640 MB download and a long build in CI (see `docs/measurements.md`). Only worth bringing back if Vulkan turns out to be slow or broken on some NVIDIA cards
 - [x] OpenVINO build of `whisper-server` (Intel CPUs, integrated GPUs and NPUs; it speeds up the encoder only)
-- [x] Choose the engine in `auto` and `gpu` (CUDA, Vulkan, OpenVINO, CPU), download the OpenVINO encoders with the models and offer both engines in Settings
-- [ ] Publish the CUDA and OpenVINO builds in a release and add them to `catalog/engines.json`; until then Settings does not offer them
+- [x] Choose the engine in `auto` and `gpu` (Vulkan, OpenVINO, CPU), download the OpenVINO encoders with the models and offer OpenVINO in Settings
+- [ ] Publish the OpenVINO builds in a release and add them to `catalog/engines.json`; until then Settings does not offer them
+
+## Extra · Separate engine and app releases
+No specific order; any of these can be done at any time.
+- [ ] Release the engines apart from the app: the Engine Binaries workflow creates its own pre-release (a tag such as `engines-v1.9.6`) with only the eight builds and `SHA256SUMS`, and the Package workflow creates the app's draft release (`vX.Y.Z`) with only the installers, instead of attaching them to a release the engine workflow drafted
+- [ ] `tools/update_engines_catalog.py <tag>`: rewrite `catalog/engines.json` from the `SHA256SUMS` of an engine release, so the commit after an engine release needs no hash copied by hand
+- [ ] ccache of the engine builds: drop the whisper.cpp commit from the cache key (ccache already invalidates by content) and avoid the duplicate build a push to `main` starts next to a release run
 
 ## Undecided
 Class schedules and automatic recording; syncing with a phone or across computers.

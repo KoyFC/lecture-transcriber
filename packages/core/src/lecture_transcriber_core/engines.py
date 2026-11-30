@@ -41,7 +41,7 @@ def _extract(archive: Path, destination: Path) -> None:
 
 
 class EngineStore:
-    """Keeps one verified, unpacked build of whisper-server per variant (cpu, vulkan, cuda, ...)."""
+    """Keeps one verified, unpacked build of whisper-server per variant (cpu, vulkan, openvino)."""
 
     def __init__(
         self,
@@ -60,7 +60,7 @@ class EngineStore:
         return cls(engines_dir(), load_engine_catalog(), Downloader(), current_platform())
 
     def optional(self) -> dict[str, RemoteFile]:
-        """The optional builds (cuda, openvino) that are published for this platform."""
+        """The optional builds (openvino) that are published for this platform."""
         keys = {variant: f"{self._platform}-{variant}" for variant in OPTIONAL_VARIANTS}
         return {
             variant: self._catalog[key] for variant, key in keys.items() if key in self._catalog
