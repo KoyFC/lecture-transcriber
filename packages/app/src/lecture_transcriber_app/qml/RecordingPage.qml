@@ -29,11 +29,20 @@ Page {
     }
 
     ListView {
+        id: segments
         anchors.fill: parent
         anchors.margins: 12
         model: transcript
         clip: true
         spacing: 8
+
+        Connections {
+            target: transcript
+            function onFocusRowChanged() {
+                if (transcript.focusRow >= 0)
+                    Qt.callLater(() => segments.positionViewAtIndex(transcript.focusRow, ListView.Center))
+            }
+        }
 
         delegate: RowLayout {
             width: ListView.view.width

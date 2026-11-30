@@ -45,8 +45,8 @@ ApplicationWindow {
         id: stack
         anchors.fill: parent
         initialItem: RecordingsPage {
-            onOpened: recordingId => {
-                transcript.open(recordingId)
+            onOpened: (recordingId, start) => {
+                transcript.open(recordingId, start)
                 stack.push("RecordingPage.qml")
             }
         }

@@ -15,7 +15,13 @@ from PySide6.QtQuickControls2 import QQuickStyle
 from lecture_transcriber_app.context import context_objects
 from lecture_transcriber_app.core_client import CoreClient
 from lecture_transcriber_app.main import MAIN_QML
-from lecture_transcriber_app.models import RecordingsModel, RowsModel, TranscriptModel, clock
+from lecture_transcriber_app.models import (
+    RecordingsModel,
+    RowsModel,
+    SearchModel,
+    TranscriptModel,
+    clock,
+)
 
 META = {
     "id": "r1",
@@ -84,7 +90,7 @@ def test_a_transcript_shows_its_title_and_timed_segments(qt_app: QGuiApplication
     core = CoreClient([sys.executable, "-c", SCRIPT])
     transcript = TranscriptModel(core)
     core.start()
-    transcript.open("r1")
+    transcript.open("r1", -1)
     wait_until(lambda: transcript.rowCount() == 1)
     assert transcript.title == "Physics"
     names = roles(transcript)
@@ -130,7 +136,7 @@ def test_the_subject_of_the_open_recording_can_be_changed(qt_app: QGuiApplicatio
     core = CoreClient([sys.executable, "-c", SCRIPT])
     transcript = TranscriptModel(core)
     core.start()
-    transcript.open("r1")
+    transcript.open("r1", -1)
     wait_until(lambda: transcript.recordingId == "r1")
     assert transcript.subject == ""
     transcript.setSubject("s1")
@@ -156,4 +162,60 @@ def test_the_list_can_be_limited_to_one_subject(qt_app: QGuiApplication) -> None
     wait_until(lambda: recordings.rowCount() == 1)
     recordings.setFilter("")
     wait_until(lambda: recordings.rowCount() == 2)
+    core.shutdown()
+
+
+HIT = {
+    "id": "r1",
+    "title": "Physics",
+    "subject_color": "#112233",
+    "start": 61.0,
+    "end": 65.0,
+    "text": "a <script> \x02Hello\x03",
+}
+
+
+def test_search_results_are_escaped_and_the_matches_marked(qt_app: QGuiApplication) -> None:
+    script = (
+        "import sys, json\n"
+        f"hit = json.loads({json.dumps(HIT)!r})\n"
+        "for line in sys.stdin:\n"
+        "    r = json.loads(line)\n"
+        "    result = [hit] if r['cmd'] == 'search' else None\n"
+        "    print(json.dumps({'id': r['id'], 'ok': True, 'result': result}), flush=True)\n"
+    )
+    core = CoreClient([sys.executable, "-c", script])
+    search = SearchModel(core)
+    core.start()
+    search.search("hello", "")
+    wait_until(lambda: search.rowCount() == 1)
+    names = roles(search)
+    row = search.index(0, 0)
+    assert search.data(row, names["text"]) == "a &lt;script&gt; <b>Hello</b>"
+    assert search.data(row, names["time"]) == "0:01:01"
+    assert search.data(row, names["color"]) == "#112233"
+    search.search("  ", "")
+    assert search.rowCount() == 0
+    core.shutdown()
+
+
+def test_an_old_search_reply_is_ignored(qt_app: QGuiApplication) -> None:
+    core = CoreClient([sys.executable, "-c", SCRIPT])
+    search = SearchModel(core)
+    search.search("new", "")
+    search._on_hits("old", {"ok": True, "result": [HIT]})  # pyright: ignore[reportPrivateUsage]
+    assert search.rowCount() == 0
+
+
+def test_opening_a_search_result_points_at_its_segment(qt_app: QGuiApplication) -> None:
+    core = CoreClient([sys.executable, "-c", SCRIPT])
+    transcript = TranscriptModel(core)
+    core.start()
+    transcript.open("r1", 61.0)
+    wait_until(lambda: transcript.focusRow == 0)
+    transcript.open("r1", 100.0)
+    wait_until(lambda: transcript.focusRow == -1)
+    transcript.open("r1", -1)
+    wait_until(lambda: transcript.rowCount() == 1)
+    assert transcript.focusRow == -1
     core.shutdown()
