@@ -124,6 +124,71 @@ one of them with a rare word.
 
 The index is not measured with real transcripts, only with generated text.
 
+## CUDA engine
+Same machine, 2026-11-30. whisper.cpp v1.9.6 built with CUDA 13.5 and GCC 16.2
+(`tools/build_engine.py cuda`, architectures `75;80;86;89;120`). Audio: the first 7 minutes of
+LibriVox's *Alice's Adventures in Wonderland*, chapter 1 (continuous speech, no silences), language
+`en`, VAD on, beam size 5, `tools/measure_rtf.py`. These numbers use the options of the final
+pass and a different audio, so they are not comparable with the RTF table of the phase 1 spike.
+
+| Model | Device | RTF (warm) |
+|---|---|---|
+| small | CPU, 4 threads (the server default) | 0.23 |
+| small | CPU, `-t 8` | 0.156 |
+| small | CPU, `-t 16` | 0.16 to 0.18 |
+| small | RTX 3060, Vulkan `-dev 1` | 0.033 |
+| small | RTX 3060, CUDA | 0.025 |
+| large-v3-turbo | RTX 3060, Vulkan `-dev 1` | 0.028 |
+| large-v3-turbo | RTX 3060, CUDA | 0.029 |
+
+- CUDA is 24% faster than Vulkan with `small` and the same with `large-v3-turbo`.
+- With `tiny.en` loaded the CUDA server uses 340 MB of RAM (USS) and 328 MiB of GPU memory.
+- `whisper-server` runs with `min(4, cores)` threads unless `-t` is given. The engine launch does
+  not pass it, so the CPU runs use 4 of the 16 threads.
+- FlashAttention matters: `-nfa` at runtime gives 0.032 (`small`) and 0.040 (`large-v3-turbo`), and
+  building with `GGML_CUDA_FA=OFF` gives 0.14 to 0.16. Keep the default.
+
+### Package size
+| File | Size |
+|---|---|
+| `libcublasLt` | 527 MB |
+| `libggml-cuda` (5 architectures) | 239 MB |
+| `libcublas` | 55 MB |
+| everything else | about 20 MB |
+| Unpacked | 842 MB |
+| `.tar.gz` | 640 MB |
+| `.tar.xz` | 591 MB |
+
+- `libggml-cuda` is 74 MB with only `86`, so each architecture adds about 40 MB. cuBLAS cannot be
+  made smaller, and compression saves less than 10%.
+- `GGML_CUDA_COMPRESSION_MODE` already defaults to `size`.
+
+### Build time
+| Build | Wall time (16 cores) |
+|---|---|
+| 5 architectures | 30 min 55 s (25,880 s of CPU, 7.2 hours) |
+| `86` only | 7 min 11 s |
+| `86`, only `f16-f16` FlashAttention kernels | 7 min 54 s, same RTF |
+
+- The time grows with the number of architectures (about 86 CPU-minutes each). A GitHub runner has
+  4 cores, so five architectures would take around 1.8 hours there if its cores were as fast as
+  these (not measured).
+- `ccache` was active on this machine; the figures above are from builds that did not hit it.
+
+### The sibling project
+`class-transcripter` runs faster-whisper 1.2.1 (CTranslate2 4.9.1) with its own `Transcriptor`,
+beam size 5 and its VAD filter, on the same audio:
+
+| Model | Device | RTF |
+|---|---|---|
+| small | RTX 3060, float16 | 0.019 |
+| large-v3-turbo | RTX 3060, float16 | 0.025 to 0.027 |
+| small | CPU (16 threads), int8 | 0.077 |
+
+On the GPU `whisper-server` is a third slower with `small` and about the same with
+`large-v3-turbo`. On the CPU it is two to three times slower (int8 against fp16 weights, and the
+4 default threads).
+
 ## Not measured yet
 Windows; larger models; the peak during a long transcription; the window and the engine together; the window with the GPU renderer and Controls.
 
