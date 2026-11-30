@@ -6,6 +6,7 @@ name: Engine Binaries
 # - Publishing is manual: Actions > Engine Binaries > Run workflow (branch main) and enter a
 #   version such as 0.1.0. Its section of CHANGELOG.md becomes the body of the draft release.
 #   Leave the version empty to only build, without publishing (test run).
+# - To retry one job, enter its name (for example windows-openvino) in "only" and no version.
 run-name: ${{ inputs.version && format('Engine {0}', inputs.version) || 'Engine Binaries' }}
 
 on:
@@ -22,13 +23,17 @@ on:
         description: "Version to publish, e.g. 1.0.0 (empty: only build, no release)"
         required: false
         type: string
+      only:
+        description: "Build only this job, e.g. windows-openvino (empty: all; not with a version)"
+        required: false
+        type: string
 
 permissions:
   contents: read
 
 # A newer build-only run replaces the one in progress; a release run has its own group and is never canceled.
 concurrency:
-  group: engine-${{ github.ref }}-${{ inputs.version || 'build' }}
+  group: engine-${{ github.ref }}-${{ inputs.version || 'build' }}-${{ inputs.only }}
   cancel-in-progress: ${{ !inputs.version }}
 
 env:
@@ -44,6 +49,7 @@ jobs:
     outputs:
       tag: ${{ steps.ref.outputs.tag }}
       version: ${{ steps.ref.outputs.version }}
+      matrix: ${{ steps.matrix.outputs.matrix }}
     steps:
       - uses: actions/checkout@v7
       - name: Validate the requested version
@@ -64,6 +70,23 @@ jobs:
           fi
           printf 'tag=%s\nversion=%s\n' "$tag" "$version" >> "$GITHUB_OUTPUT"
 
+      - name: Choose the jobs to build
+        id: matrix
+        env:
+          ONLY: ${{ inputs.only }}
+          REQUESTED_VERSION: ${{ inputs.version }}
+        run: |
+          [[ -z "$ONLY" || -z "$REQUESTED_VERSION" ]] || { echo "\"only\" is for test runs: leave the version empty" >&2; exit 1; }
+          jobs=$(jq -nc '
+            [{os_name: "linux", runner: "ubuntu-22.04", ext: "tar.gz"},
+             {os_name: "windows", runner: "windows-2022", ext: "zip"}] as $systems
+            | [$systems[] as $system | ("cpu", "vulkan", "cuda", "openvino") as $variant | $system + {variant: $variant}]')
+          if [[ -n "$ONLY" ]]; then
+            jobs=$(jq -c --arg only "$ONLY" 'map(select(.os_name + "-" + .variant == $only))' <<< "$jobs")
+            [[ "$(jq length <<< "$jobs")" -gt 0 ]] || { echo "Unknown job: $ONLY" >&2; exit 1; }
+          fi
+          echo "matrix=$jobs" >> "$GITHUB_OUTPUT"
+
   build:
     needs: prepare
     name: ${{ matrix.os_name }}-${{ matrix.variant }}
@@ -75,11 +98,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os_name: [linux, windows]
-        variant: [cpu, vulkan, cuda, openvino]
-        include:
-          - { os_name: linux, runner: ubuntu-22.04, ext: tar.gz }
-          - { os_name: windows, runner: windows-2022, ext: zip }
+        include: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v7
 
@@ -168,10 +187,11 @@ jobs:
           curl -fsSL -O "https://storage.openvinotoolkit.org/repositories/openvino/packages/${OPENVINO_VERSION}/linux/${name}.tgz"
           echo "${OPENVINO_LINUX_SHA256}  ${name}.tgz" | sha256sum -c -
           tar -xf "${name}.tgz"
-          root="$PWD/$name"
-          echo "INTEL_OPENVINO_DIR=$root" >> "$GITHUB_ENV"
-          echo "OpenVINO_DIR=$root/runtime/cmake" >> "$GITHUB_ENV"
-          echo "TBB_DIR=$root/runtime/3rdparty/tbb/lib/cmake/TBB" >> "$GITHUB_ENV"
+          # Linking whisper-server needs LD_LIBRARY_PATH too, which setupvars.sh sets along with the CMake paths.
+          source "$PWD/$name/setupvars.sh"
+          for variable in INTEL_OPENVINO_DIR OpenVINO_DIR TBB_DIR LD_LIBRARY_PATH; do
+            echo "$variable=${!variable}" >> "$GITHUB_ENV"
+          done
 
       - name: Install OpenVINO (Windows)
         if: matrix.os_name == 'windows' && matrix.variant == 'openvino'
