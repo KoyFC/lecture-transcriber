@@ -1,8 +1,9 @@
 # Roadmap
 
 The first goal is a single one: transcribe lectures well, locally, on any vendor's GPU.
-Everything else (subjects, speakers, AI) comes later, once that base is solid. A phase starts
-only when the previous one is done.
+Everything else (subjects, speakers, AI) comes later, once that base is solid. Phases go in
+order, but one can start while the previous one still has work left that it does not depend on
+(phase 2 started with #4 and #6 open).
 
 ## Principles
 - **Don't reinvent transcription.** whisper.cpp's `whisper-server` runs as a helper process
@@ -22,7 +23,7 @@ Done when the app starts the engine, sends it a test clip and gets text back.
 
 ## Design
 Not tied to a phase.
-- [ ] Design the main screen and the colour system in Figma
+- [ ] Design the main screen and the color system in Figma
 
 ## Phase 1 · Transcribe well
 Done when a 2-hour lecture comes out as a reliable transcript, with no crashes and no lost audio. The two-hour synthetic run still fails three of its checks: #4.
@@ -39,10 +40,10 @@ Done when a 2-hour lecture comes out as a reliable transcript, with no crashes a
 - [ ] Windows and Linux builds (the Package workflow is written but has not run, and Windows Smart App Control blocks unsigned programs: #6)
 
 ## Phase 2 · Subjects
-- [ ] Create subjects and assign recordings by hand
-- [ ] A colour per subject (black by default, can be turned off)
-- [ ] A rebuildable SQLite index of the recordings
-- [ ] Full-text search across transcripts
+- [x] Create subjects and assign recordings by hand
+- [x] A color per subject (black by default, can be turned off)
+- [x] A rebuildable SQLite index of the recordings
+- [x] Full-text search across transcripts
 
 ## Phase 3 · Who is speaking
 - [ ] Pick a diarization engine: sherpa-onnx (light, CPU) or pyannote (more accurate, needs PyTorch)
@@ -51,6 +52,11 @@ Done when a 2-hour lecture comes out as a reliable transcript, with no crashes a
 ## Phase 4 · Candidates
 No order or commitment: AI summaries, asking your notes, exam and deadline dates detected in
 lectures, system audio capture, macOS support.
+
+## Extra · More engine backends
+No specific order; any of these can be done at any time.
+- [ ] CUDA build of `whisper-server` (the engine workflow builds Vulkan and CPU today, and the CUDA package measured 842 MB in phase 0)
+- [ ] OpenVINO build of `whisper-server` (Intel CPUs, integrated GPUs and NPUs)
 
 ## Undecided
 Class schedules and automatic recording; syncing with a phone or across computers.
