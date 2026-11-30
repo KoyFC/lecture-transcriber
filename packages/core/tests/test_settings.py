@@ -30,8 +30,8 @@ def test_settings_survive_a_restart() -> None:
 
 def test_unknown_settings_and_bad_devices_are_refused() -> None:
     settings = Settings()
-    with pytest.raises(ValueError, match="unknown settings: colour"):
-        settings.update({"colour": "red"})
+    with pytest.raises(ValueError, match="unknown settings: color"):
+        settings.update({"color": "red"})
     with pytest.raises(ValueError, match="device must be"):
         settings.update({"device": "tpu"})
     assert settings == Settings()

@@ -26,7 +26,7 @@ on:
 permissions:
   contents: read
 
-# A newer build-only run replaces the one in progress; a release run has its own group and is never cancelled.
+# A newer build-only run replaces the one in progress; a release run has its own group and is never canceled.
 concurrency:
   group: engine-${{ github.ref }}-${{ inputs.version || 'build' }}
   cancel-in-progress: ${{ !inputs.version }}

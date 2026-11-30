@@ -23,10 +23,13 @@ from lecture_transcriber_core.engine.locate import find_whisper_server
 from lecture_transcriber_core.engines import ensure_whisper_server
 from lecture_transcriber_core.export import render
 from lecture_transcriber_core.importer import import_audio
+from lecture_transcriber_core.index import Index
 from lecture_transcriber_core.models import VAD_MODEL, ModelStore
+from lecture_transcriber_core.paths import index_path
 from lecture_transcriber_core.recorder import LiveRecording, final_pass, open_microphone
 from lecture_transcriber_core.recordings import Recording, RecordingStore
 from lecture_transcriber_core.settings import Settings
+from lecture_transcriber_core.subjects import DEFAULT_COLOR, SubjectStore
 
 Emit = Callable[[dict[str, Any]], None]
 OpenSource = Callable[[Recording, str | None], AudioSource]
@@ -47,12 +50,16 @@ class Daemon:
         emit: Emit,
         recordings: RecordingStore,
         models: ModelStore,
+        index: Index,
+        subjects: SubjectStore,
         command_for: Callable[[str], list[str]] = _installed_command,
         open_source: OpenSource = lambda recording, device: open_microphone(recording, device),
     ) -> None:
         self._emit = emit
         self._recordings = recordings
         self._models = models
+        self._index = index
+        self._subjects = subjects
         self._command_for = command_for
         self._open_source = open_source
         self._settings = Settings.load()
@@ -60,6 +67,8 @@ class Daemon:
         self._live_launch: EngineLaunch | None = None
         self._live_recording: Recording | None = None
         self._one_pass_at_a_time = threading.Lock()  # each final pass loads the model
+        self._busy: dict[str, Recording] = {}  # recording or transcribing: the one live copy
+        index.sync(recordings)
 
     def handle(self, request: dict[str, Any]) -> None:
         """Run one request and send its reply."""
@@ -86,6 +95,7 @@ class Daemon:
         if self._live is not None:
             self._live.stop()
             self._live = None
+        self._index.close()
 
     # --- setup and settings ---
 
@@ -146,16 +156,87 @@ class Daemon:
 
     # --- recordings ---
 
-    def _cmd_recordings_list(self) -> list[dict[str, Any]]:
-        return [asdict(recording.meta) for recording in self._recordings.recordings()]
+    def _cmd_recordings_list(self, subject: str | None = None) -> list[dict[str, Any]]:
+        known = self._subject_looks()
+        listed: list[dict[str, Any]] = []
+        for meta in self._index.recordings(subject):
+            name, color = known.get(meta.subject or "", (None, None))
+            listed.append(
+                {
+                    "id": meta.id,
+                    "title": meta.title,
+                    "created": meta.created,
+                    "duration_s": meta.duration_s,
+                    "status": meta.status,
+                    "source": meta.source,
+                    "subject": meta.subject if name is not None else None,
+                    "subject_name": name,
+                    "subject_color": color,
+                }
+            )
+        return listed
+
+    def _subject_looks(self) -> dict[str, tuple[str, str | None]]:
+        """Map each subject id to its name and the color to show (none if colors are off)."""
+        show = self._settings.subject_colors
+        return {s.id: (s.name, s.color if show else None) for s in self._subjects.subjects()}
+
+    def _cmd_search(self, query: str, subject: str | None = None) -> list[dict[str, Any]]:
+        titles = {meta.id: meta for meta in self._index.recordings()}
+        known = self._subject_looks()
+        results: list[dict[str, Any]] = []
+        for hit in self._index.search(query, subject):
+            meta = titles[hit.recording_id]
+            results.append(
+                {
+                    "id": hit.recording_id,
+                    "title": meta.title,
+                    "subject_color": known.get(meta.subject or "", (None, None))[1],
+                    "start": hit.start,
+                    "end": hit.end,
+                    "text": hit.text,
+                }
+            )
+        return results
+
+    def _recording(self, recording_id: str) -> Recording:
+        """Return the recording; one that is being written must be the same object everywhere."""
+        return self._busy.get(recording_id) or self._recordings.get(recording_id)
 
     def _cmd_recording_get(self, id: str) -> dict[str, Any]:
-        recording = self._recordings.get(id)
+        recording = self._recording(id)
         segments = [asdict(segment) for segment in recording.segments()]
         return {"meta": asdict(recording.meta), "segments": segments}
 
     def _cmd_export(self, id: str, format: str, path: str) -> None:
-        Path(path).write_text(render(self._recordings.get(id), format), encoding="utf-8")
+        Path(path).write_text(render(self._recording(id), format), encoding="utf-8")
+
+    # --- subjects ---
+
+    def _cmd_subjects_list(self) -> list[dict[str, Any]]:
+        return [asdict(subject) for subject in self._subjects.subjects()]
+
+    def _cmd_subjects_create(self, name: str, color: str | None = DEFAULT_COLOR) -> dict[str, Any]:
+        return asdict(self._subjects.create(name, color))
+
+    def _cmd_subjects_update(self, id: str, **changes: Any) -> dict[str, Any]:
+        return asdict(self._subjects.update(id, changes))
+
+    def _cmd_subjects_delete(self, id: str) -> None:
+        for recording_id in self._index.ids_with_subject(id):
+            self._set_subject(recording_id, None)
+        self._subjects.delete(id)
+
+    def _cmd_recording_set_subject(self, id: str, subject: str | None) -> None:
+        if subject is not None:
+            self._subjects.get(subject)
+        self._set_subject(id, subject)
+
+    def _set_subject(self, recording_id: str, subject: str | None) -> None:
+        recording = self._recording(recording_id)
+        recording.meta.subject = subject
+        recording.save_meta()
+        self._index.update(recording)
 
     def _launch(self) -> EngineLaunch:
         settings = self._settings
@@ -169,22 +250,31 @@ class Daemon:
         )
         return prepare_engine(settings.device, model, vad, self._command_for)
 
-    def _new_recording(self, title: str, source: str, launch: EngineLaunch) -> Recording:
+    def _new_recording(
+        self, title: str, source: str, launch: EngineLaunch, subject: str | None
+    ) -> Recording:
         recording = self._recordings.create(title, source)
         meta = recording.meta
+        meta.subject = subject
         meta.language, meta.model, meta.device = (
             self._settings.language,
             self._settings.model or "",
             launch.description,
         )
         recording.save_meta()
+        self._index.update(recording)
+        self._busy[meta.id] = recording
         return recording
 
-    def _cmd_record_start(self, title: str = "Recording") -> dict[str, str]:
+    def _cmd_record_start(
+        self, title: str = "Recording", subject: str | None = None
+    ) -> dict[str, str]:
         if self._live is not None:
             raise ValueError("a recording is already in progress")
+        if subject is not None:
+            self._subjects.get(subject)
         launch = self._launch()
-        recording = self._new_recording(title, "mic", launch)
+        recording = self._new_recording(title, "mic", launch, subject)
         source = self._open_source(recording, self._settings.microphone)
         live = LiveRecording(source, recording, launch.make, self._settings.language, self._emit)
         live.start()
@@ -199,17 +289,21 @@ class Daemon:
         self._live = None
         self._in_background(recording, launch, lambda: None)
 
-    def _cmd_import(self, path: str, title: str | None = None) -> dict[str, str]:
+    def _cmd_import(
+        self, path: str, title: str | None = None, subject: str | None = None
+    ) -> dict[str, str]:
         source = Path(path)
         if not source.is_file():
             raise FileNotFoundError(f"{path} does not exist")
+        if subject is not None:
+            self._subjects.get(subject)
         launch = self._launch()
-        recording = self._new_recording(title or source.stem, "import", launch)
+        recording = self._new_recording(title or source.stem, "import", launch, subject)
         self._in_background(recording, launch, lambda: import_audio(source, recording, self._emit))
         return {"id": recording.meta.id}
 
     def _cmd_recording_retry(self, id: str) -> None:
-        recording = self._recordings.get(id)
+        recording = self._recording(id)
         if (
             recording.meta.status not in ("transcribing", "failed")
             or not recording.wav_path.exists()
@@ -234,11 +328,14 @@ class Daemon:
                     recording.save_meta()
                     self._emit({"event": "error", "message": f"{meta.title}: {exc}"})
                 self._status(recording, meta.status)
+            self._busy.pop(recording.meta.id, None)
 
+        self._busy[recording.meta.id] = recording
         self._status(recording, recording.meta.status)
         threading.Thread(target=work, daemon=True).start()
 
     def _status(self, recording: Recording, status: str) -> None:
+        self._index.update(recording)
         self._emit({"event": "status", "id": recording.meta.id, "status": status})
 
 
@@ -268,7 +365,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             return FileSource(args.input, args.speed)
         return open_microphone(recording, device)
 
-    daemon = Daemon(emit, RecordingStore.default(), ModelStore.default(), open_source=open_source)
+    daemon = Daemon(
+        emit,
+        RecordingStore.default(),
+        ModelStore.default(),
+        Index(index_path()),
+        SubjectStore.default(),
+        open_source=open_source,
+    )
     for line in sys.stdin:
         try:
             request = json.loads(line)

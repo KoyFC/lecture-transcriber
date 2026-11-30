@@ -19,7 +19,7 @@ SPIKE_HALLUCINATIONS = [
 
 
 @pytest.mark.parametrize("text", SPIKE_HALLUCINATIONS)
-def test_silence_hallucinations_are_recognised(text: str) -> None:
+def test_silence_hallucinations_are_recognized(text: str) -> None:
     assert is_hallucination(text, [], "en")
 
 

@@ -22,6 +22,11 @@ ApplicationWindow {
                 font.bold: true
             }
             ToolButton {
+                text: "Subjects"
+                visible: stack.depth === 1
+                onClicked: stack.push("SubjectsPage.qml")
+            }
+            ToolButton {
                 text: "Settings"
                 visible: stack.depth === 1
                 onClicked: stack.push("SettingsPage.qml")
@@ -40,8 +45,8 @@ ApplicationWindow {
         id: stack
         anchors.fill: parent
         initialItem: RecordingsPage {
-            onOpened: recordingId => {
-                transcript.open(recordingId)
+            onOpened: (recordingId, start) => {
+                transcript.open(recordingId, start)
                 stack.push("RecordingPage.qml")
             }
         }

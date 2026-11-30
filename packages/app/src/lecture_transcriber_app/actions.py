@@ -25,9 +25,11 @@ class Actions(QObject):
         self._message = "" if reply["ok"] else reply["error"]
         self.messageChanged.emit()
 
-    @Slot(QUrl)
-    def importFile(self, url: QUrl) -> None:
-        self._core.call("import", {"path": url.toLocalFile()}, self._show)
+    @Slot(QUrl, str)
+    def importFile(self, url: QUrl, subject: str) -> None:
+        """Import a file; ``subject`` is a subject id, or empty for none."""
+        args = {"path": url.toLocalFile(), **({"subject": subject} if subject else {})}
+        self._core.call("import", args, self._show)
 
     @Slot(str, QUrl)
     def exportTranscript(self, recording_id: str, url: QUrl) -> None:

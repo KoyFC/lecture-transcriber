@@ -30,3 +30,13 @@ def engines_dir() -> Path:
 def recordings_dir() -> Path:
     """Return the directory that holds one folder per recording."""
     return data_dir() / "recordings"
+
+
+def subjects_path() -> Path:
+    """Return the file that holds the subjects."""
+    return data_dir() / "subjects.json"
+
+
+def index_path() -> Path:
+    """Return the recordings index, a cache that can be deleted."""
+    return data_dir() / "index.sqlite3"

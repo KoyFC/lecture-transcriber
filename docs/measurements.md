@@ -107,6 +107,23 @@ Templates, Dialogs, and the core with PyAV and NumPy, which the window starts as
   (Phase 0 measured 82 MB for the idle window that way), so it is not comparable to the 169 MB of
   the GPU renderer. It does not include the engine, which is loaded on demand.
 
+## Phase 2: recordings index
+Same machine, 2026-12-01. SQLite 3.54.1 with FTS5 (`unicode61 remove_diacritics 2`). 50 synthetic
+two-hour lectures of 1400 segments each (70,000 segments, 12 words each, from a vocabulary of 200),
+one of them with a rare word.
+
+| | |
+|---|---|
+| First sync (index created from the folders) | 0.52 s |
+| Sync with nothing changed | under 0.01 s |
+| Search for the rare word | 0.2 ms |
+| Search for two common words (100 results) | 32 ms |
+| Search for a prefix that matches nearly every segment | 220 ms |
+| List of the 50 recordings | 0.2 ms |
+| Index size | 16.3 MB |
+
+The index is not measured with real transcripts, only with generated text.
+
 ## Not measured yet
 Windows; larger models; the peak during a long transcription; the window and the engine together; the window with the GPU renderer and Controls.
 

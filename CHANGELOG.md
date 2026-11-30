@@ -9,6 +9,16 @@ All notable changes to Lecture Transcriber are written here, newest version firs
 
 ## vX.Y.Z
 
+### Added
+- Subjects: named groups with a color (black when created, or none) that recordings are assigned to, by hand, when they start or are imported or later, even while they are still being transcribed. They are kept in `subjects.json` in the user data folder and in a `subject` field of each recording's `recording.json`. The daemon has `subjects.list`, `subjects.create`, `subjects.update` and `subjects.delete`, `recording.set_subject`, a `subject` argument for `record.start`, `import` and `recordings.list`, and a `subject_colors` setting that turns every color off. Deleting a subject leaves its recordings without one. The window has a Subjects page (add, rename, pick one of eight provisional colors or none, delete), a subject picker next to Record and Import and another on each recording, and a "Show subject colors" setting. The list of recordings shows each one's subject and color and can be limited to one subject.
+- Search across all transcripts: the daemon's `search` command finds the segments that contain every word typed (the last one may be unfinished), ignoring case and accents, best matches first, at most 100, with the matched words marked, optionally within one subject. The text of a recording is searchable once it has stopped recording. The window has a search box above the list of recordings (limited to the chosen subject) that shows the matching passages, and opening one scrolls the transcript to it.
+
+### Changed
+- The list of recordings comes from a SQLite index (`index.sqlite3` in the user data folder) instead of reading every recording folder. The folders stay the source of truth: the index is brought up to date when the daemon starts and is made again by itself if it is deleted, damaged or from another version, so deleting it is always safe.
+
+### Fixed
+- Downloading the engine or a model no longer prints a `KeyError: 'id'` traceback on every progress event: the recording controller now ignores download progress.
+
 ## v0.2.0 - 2026-11-29
 
 > **Windows does not work yet.** Windows Smart App Control blocks the installer, the program and the engine because they are not signed (#6). This version is for Linux; on Windows it only runs with Smart App Control off, which is not recommended.

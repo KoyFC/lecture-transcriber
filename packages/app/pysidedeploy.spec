@@ -31,7 +31,7 @@ android_packages = buildozer==1.6.0,cython==0.29.33
 # paths to required qml files. comma separated
 # normally all the qml files required by the project are added automatically
 # design studio projects include the qml files using qt resources
-qml_files = qml/Main.qml,qml/RecordingsPage.qml,qml/RecordingPage.qml,qml/SettingsPage.qml,qml/SetupWizard.qml
+qml_files = qml/Main.qml,qml/RecordingsPage.qml,qml/RecordingPage.qml,qml/SettingsPage.qml,qml/SetupWizard.qml,qml/SubjectsPage.qml,qml/SubjectBox.qml
 
 # excluded qml plugin binaries
 excluded_qml_plugins = QtCharts,QtQuick3D,QtSensors,QtTest,QtWebEngine,QtConcurrent,QtEglFSDeviceIntegration,QtEglFsKmsSupport,QtLabs,QtLottie,QtPrintSupport,QtQmlDesignSupport,QtQmlLocalStorage,QtQmlXmlListModel,QtQuickEffects,QtQuickParticles,QtQuickShapes,QtQuickTest,QtQuickTimeline,QtQuickVectorImage,QtSql,QtWaylandCompositor,QtWidgets

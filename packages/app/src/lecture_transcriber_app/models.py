@@ -1,5 +1,6 @@
 """List models that QML shows: the recordings and the segments of one transcript."""
 
+import html
 from typing import Any
 
 from PySide6.QtCore import (
@@ -58,14 +59,24 @@ class RecordingsModel(RowsModel):
     """The recordings, most recent first; it reloads when one changes status."""
 
     def __init__(self, core: CoreClient) -> None:
-        super().__init__(["id", "title", "created", "duration", "status"], core)
+        super().__init__(
+            ["id", "title", "created", "duration", "status", "subjectName", "subjectColor"], core
+        )
         self._core = core
+        self._subject = ""  # only the recordings of this subject; empty for all
         core.eventReceived.connect(self._on_event)
         core.ready.connect(self.refresh)
 
     @Slot()
     def refresh(self) -> None:
-        self._core.call("recordings.list", {}, self._on_list)
+        args = {"subject": self._subject} if self._subject else {}
+        self._core.call("recordings.list", args, self._on_list)
+
+    @Slot(str)
+    def setFilter(self, subject: str) -> None:
+        """Show only the recordings of the subject with this id, or all if it is empty."""
+        self._subject = subject
+        self.refresh()
 
     def _on_list(self, reply: dict[str, Any]) -> None:
         if reply["ok"]:
@@ -83,6 +94,44 @@ class RecordingsModel(RowsModel):
             "created": meta["created"][:16].replace("T", " "),
             "duration": clock(meta["duration_s"]),
             "status": meta["status"],
+            "subjectName": meta["subject_name"] or "",
+            "subjectColor": meta["subject_color"] or "",
+        }
+
+
+class SearchModel(RowsModel):
+    """The transcript segments that match what was typed, best first."""
+
+    def __init__(self, core: CoreClient) -> None:
+        super().__init__(["id", "title", "color", "time", "start", "text"], core)
+        self._core = core
+        self._query = ""
+
+    @Slot(str, str)
+    def search(self, query: str, subject: str) -> None:
+        """Look for ``query``, only in the subject with this id unless it is empty."""
+        self._query = query.strip()
+        if not self._query:
+            self.set_rows([])
+            return
+        args = {"query": self._query, **({"subject": subject} if subject else {})}
+        self._core.call("search", args, lambda reply: self._on_hits(self._query, reply))
+
+    def _on_hits(self, query: str, reply: dict[str, Any]) -> None:
+        if not reply["ok"] or query != self._query:
+            return  # a newer search is already on its way
+        self.set_rows([self._row(hit) for hit in reply["result"]])
+
+    @staticmethod
+    def _row(hit: dict[str, Any]) -> dict[str, Any]:
+        marked = html.escape(hit["text"], quote=False)
+        return {
+            "id": hit["id"],
+            "title": hit["title"],
+            "color": hit["subject_color"] or "",
+            "time": clock(hit["start"]),
+            "start": hit["start"],
+            "text": marked.replace("\x02", "<b>").replace("\x03", "</b>"),
         }
 
 
@@ -91,12 +140,34 @@ class TranscriptModel(RowsModel):
 
     titleChanged = Signal()
     recordingIdChanged = Signal()
+    subjectChanged = Signal()
+    focusRowChanged = Signal()
 
     def __init__(self, core: CoreClient) -> None:
         super().__init__(["time", "text"], core)
+        self._focus_row = -1
+        self._focus_start = -1.0
         self._core = core
         self._title = ""
         self._recording_id = ""
+        self._subject = ""
+
+    @Property(str, notify=subjectChanged)  # type: ignore[arg-type]
+    def subject(self) -> str:
+        """The id of the open recording's subject (empty for none)."""
+        return self._subject
+
+    @Slot(str)
+    def setSubject(self, subject: str) -> None:
+        args = {"id": self._recording_id, "subject": subject or None}
+        self._core.call(
+            "recording.set_subject", args, lambda reply: self._on_subject(reply, subject)
+        )
+
+    def _on_subject(self, reply: dict[str, Any], subject: str) -> None:
+        if reply["ok"]:
+            self._subject = subject
+            self.subjectChanged.emit()
 
     @Property(str, notify=recordingIdChanged)  # type: ignore[arg-type]
     def recordingId(self) -> str:
@@ -106,8 +177,15 @@ class TranscriptModel(RowsModel):
     def title(self) -> str:
         return self._title
 
-    @Slot(str)
-    def open(self, recording_id: str) -> None:
+    @Property(int, notify=focusRowChanged)  # type: ignore[arg-type]
+    def focusRow(self) -> int:
+        """The segment to show first: where a search result is; -1 for the start."""
+        return self._focus_row
+
+    @Slot(str, float)
+    def open(self, recording_id: str, start: float) -> None:
+        """Open a recording; ``start`` (seconds, or -1) is the moment to bring into view."""
+        self._focus_start = start
         self._core.call("recording.get", {"id": recording_id}, self._on_recording)
 
     def _on_recording(self, reply: dict[str, Any]) -> None:
@@ -115,11 +193,15 @@ class TranscriptModel(RowsModel):
             return
         meta = reply["result"]["meta"]
         self._title, self._recording_id = meta["title"], meta["id"]
+        self._subject = meta["subject"] or ""
         self.titleChanged.emit()
         self.recordingIdChanged.emit()
-        self.set_rows(
-            [
-                {"time": clock(segment["start"]), "text": segment["text"]}
-                for segment in reply["result"]["segments"]
-            ]
-        )
+        self.subjectChanged.emit()
+        segments = reply["result"]["segments"]
+        self.set_rows([{"time": clock(s["start"]), "text": s["text"]} for s in segments])
+        self._focus_row = -1
+        if self._focus_start >= 0:
+            self._focus_row = next(
+                (i for i, s in enumerate(segments) if s["start"] >= self._focus_start), -1
+            )
+        self.focusRowChanged.emit()

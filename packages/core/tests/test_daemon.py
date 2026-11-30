@@ -4,6 +4,7 @@ import subprocess
 import sys
 import time
 import wave
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -14,10 +15,12 @@ from lecture_transcriber_core.audio import SAMPLE_RATE
 from lecture_transcriber_core.audio.capture import FileSource
 from lecture_transcriber_core.daemon import Daemon
 from lecture_transcriber_core.download import Downloader
+from lecture_transcriber_core.index import Index
 from lecture_transcriber_core.models import VAD_MODEL, ModelSpec, ModelStore
 from lecture_transcriber_core.paths import DATA_DIR_ENV
 from lecture_transcriber_core.recordings import Recording, RecordingStore
 from lecture_transcriber_core.remote_file import RemoteFile, sha256_of
+from lecture_transcriber_core.subjects import SubjectStore
 
 FAKE_SERVER = [sys.executable, str(Path(__file__).with_name("fake_whisper_server.py"))]
 
@@ -50,12 +53,14 @@ class Harness:
     def __init__(self, tmp_path: Path, audio_file: Path) -> None:
         self.messages: list[dict[str, Any]] = []
         folder = tmp_path / "models"
-        folder.mkdir()
+        folder.mkdir(exist_ok=True)
         specs = {name: _spec(folder, name) for name in ("small", VAD_MODEL)}
         self.daemon = Daemon(
             self.messages.append,
             RecordingStore(tmp_path / "recordings"),
             ModelStore(folder, specs, Downloader()),
+            Index(tmp_path / "index.sqlite3"),
+            SubjectStore(tmp_path / "subjects.json"),
             command_for=lambda variant: [*FAKE_SERVER, f"--build-{variant}"],
             open_source=lambda _recording, _device: FileSource(audio_file, speed=1000),
         )
@@ -79,9 +84,11 @@ class Harness:
 
 
 @pytest.fixture
-def harness(tmp_path: Path, audio_file: Path, monkeypatch: pytest.MonkeyPatch) -> Harness:
+def harness(tmp_path: Path, audio_file: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Harness]:
     monkeypatch.setenv(DATA_DIR_ENV, str(tmp_path / "data"))
-    return Harness(tmp_path, audio_file)
+    harness = Harness(tmp_path, audio_file)
+    yield harness
+    harness.daemon.shutdown()
 
 
 def test_an_unknown_command_is_an_error_reply(harness: Harness) -> None:
@@ -129,6 +136,126 @@ def test_record_then_stop_leaves_a_finished_transcript(harness: Harness) -> None
     assert result["segments"]
     listed = harness.call("recordings.list")["result"]
     assert [entry["id"] for entry in listed] == [recording_id]
+
+
+def test_a_recording_is_listed_as_soon_as_it_starts_and_can_be_searched_when_done(
+    harness: Harness,
+) -> None:
+    harness.call("settings.set", model="small", language="en", device="cpu")
+    recording_id = harness.call("record.start", title="Class")["result"]["id"]
+    listed = harness.call("recordings.list")["result"]
+    assert [(r["id"], r["status"]) for r in listed] == [(recording_id, "recording")]
+    harness.wait_for(lambda m: m.get("event") == "segment")
+    harness.call("record.stop")
+    harness.wait_for_status("done")
+    text = harness.call("recording.get", id=recording_id)["result"]["segments"][0]["text"]
+    word = text.split()[0].strip(".,").lower()
+    hits = harness.daemon._index.search(word)  # pyright: ignore[reportPrivateUsage]
+    assert hits
+    assert {hit.recording_id for hit in hits} == {recording_id}
+
+
+def test_the_list_survives_a_restart_and_a_deleted_index(harness: Harness, tmp_path: Path) -> None:
+    harness.call("settings.set", model="small", language="en", device="cpu")
+    recording_id = harness.call("import", path=str(tmp_path / "input.wav"))["result"]["id"]
+    harness.wait_for_status("done")
+    before = harness.call("recordings.list")["result"]
+    harness.daemon.shutdown()
+    (tmp_path / "index.sqlite3").unlink()
+    again = Harness(tmp_path, tmp_path / "input.wav")
+    assert again.call("recordings.list")["result"] == before
+    assert before[0]["id"] == recording_id
+    again.daemon.shutdown()
+
+
+def test_subjects_are_created_renamed_and_deleted(harness: Harness) -> None:
+    created = harness.call("subjects.create", name="Biology")["result"]
+    assert created["color"] == "#000000"
+    harness.call("subjects.update", id=created["id"], name="Chemistry", color=None)
+    assert harness.call("subjects.list")["result"] == [
+        {"id": created["id"], "name": "Chemistry", "color": None}
+    ]
+    assert harness.call("subjects.create", name="chemistry")["ok"] is False
+    assert harness.call("subjects.delete", id=created["id"])["ok"] is True
+    assert harness.call("subjects.list")["result"] == []
+
+
+def test_a_recording_gets_its_subject_when_it_starts(harness: Harness, audio_file: Path) -> None:
+    harness.call("settings.set", model="small", language="en", device="cpu")
+    subject = harness.call("subjects.create", name="Physics", color="#112233")["result"]
+    assert harness.call("import", path=str(audio_file), subject="nope")["ok"] is False
+    assert harness.call("record.start", subject="nope")["ok"] is False
+    harness.call("import", path=str(audio_file), subject=subject["id"])
+    harness.wait_for_status("done")
+    [listed] = harness.call("recordings.list")["result"]
+    assert (listed["subject"], listed["subject_name"], listed["subject_color"]) == (
+        subject["id"],
+        "Physics",
+        "#112233",
+    )
+
+
+def test_a_subject_set_during_the_final_pass_is_not_overwritten(
+    harness: Harness, audio_file: Path
+) -> None:
+    harness.call("settings.set", model="small", language="en", device="cpu")
+    subject = harness.call("subjects.create", name="Physics")["result"]
+    recording_id = harness.call("import", path=str(audio_file))["result"]["id"]
+    reply = harness.call("recording.set_subject", id=recording_id, subject=subject["id"])
+    assert reply["ok"] is True
+    harness.wait_for_status("done")
+    on_disk = harness.daemon._recordings.get(recording_id)  # pyright: ignore[reportPrivateUsage]
+    assert on_disk.meta.subject == subject["id"]
+    assert on_disk.meta.status == "done"
+
+
+def test_deleting_a_subject_frees_its_recordings(harness: Harness, audio_file: Path) -> None:
+    harness.call("settings.set", model="small", language="en", device="cpu")
+    subject = harness.call("subjects.create", name="Physics")["result"]
+    recording_id = harness.call("import", path=str(audio_file), subject=subject["id"])["result"][
+        "id"
+    ]
+    harness.wait_for_status("done")
+    harness.call("subjects.delete", id=subject["id"])
+    [listed] = harness.call("recordings.list")["result"]
+    assert listed["subject"] is None
+    on_disk = harness.daemon._recordings.get(recording_id)  # pyright: ignore[reportPrivateUsage]
+    assert on_disk.meta.subject is None
+
+
+def test_the_list_can_be_filtered_and_colors_turned_off(harness: Harness, audio_file: Path) -> None:
+    harness.call("settings.set", model="small", language="en", device="cpu")
+    subject = harness.call("subjects.create", name="Physics", color="#112233")["result"]
+    harness.call("import", path=str(audio_file), subject=subject["id"])
+    harness.wait_for_status("done")
+    harness.call("import", path=str(audio_file))
+    harness.wait_for_status("done")
+    assert len(harness.call("recordings.list")["result"]) == 2
+    [only] = harness.call("recordings.list", subject=subject["id"])["result"]
+    assert only["subject"] == subject["id"]
+    harness.call("settings.set", subject_colors=False)
+    [plain] = harness.call("recordings.list", subject=subject["id"])["result"]
+    assert (plain["subject_name"], plain["subject_color"]) == ("Physics", None)
+
+
+def test_search_finds_transcribed_words_and_can_be_limited_to_a_subject(
+    harness: Harness, audio_file: Path
+) -> None:
+    harness.call("settings.set", model="small", language="en", device="cpu")
+    subject = harness.call("subjects.create", name="Physics", color="#112233")["result"]
+    mine = harness.call("import", path=str(audio_file), subject=subject["id"])["result"]["id"]
+    harness.wait_for_status("done")
+    harness.call("import", path=str(audio_file))
+    harness.wait_for_status("done")
+    text = harness.call("recording.get", id=mine)["result"]["segments"][0]["text"]
+    word = text.split()[0].strip(".,")
+    everywhere = harness.call("search", query=word.upper())["result"]
+    assert len(everywhere) >= 2
+    limited = harness.call("search", query=word, subject=subject["id"])["result"]
+    assert {hit["id"] for hit in limited} == {mine}
+    assert limited[0]["subject_color"] == "#112233"
+    assert "\x02" in limited[0]["text"]
+    assert harness.call("search", query="  ")["result"] == []
 
 
 def test_export_writes_the_transcript(harness: Harness, tmp_path: Path) -> None:

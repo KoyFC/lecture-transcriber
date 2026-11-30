@@ -66,8 +66,8 @@ class Chunker:
         energy_so_far = np.concatenate(
             ([0.0], np.cumsum(samples[: self._max].astype(np.float64) ** 2))
         )
-        centres = np.arange(self._min, self._max - self._half_window + 1, self._hop)
+        centers = np.arange(self._min, self._max - self._half_window + 1, self._hop)
         energy = (
-            energy_so_far[centres + self._half_window] - energy_so_far[centres - self._half_window]
+            energy_so_far[centers + self._half_window] - energy_so_far[centers - self._half_window]
         )
-        return int(centres[len(centres) - 1 - np.argmin(energy[::-1])])
+        return int(centers[len(centers) - 1 - np.argmin(energy[::-1])])
