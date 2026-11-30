@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import "../theme"
 
+// A determinate bar, or, with `indeterminate`, a segment that keeps sliding for work of unknown length.
 ProgressBar {
     id: bar
 
@@ -14,12 +15,25 @@ ProgressBar {
     }
     contentItem: Item {
         implicitHeight: 6
+        clip: true
 
         Rectangle {
-            width: bar.visualPosition * parent.width
+            id: fill
+            width: bar.indeterminate ? parent.width / 3 : bar.visualPosition * parent.width
             height: parent.height
             radius: 3
             color: Theme.accent
+
+            SequentialAnimation on x {
+                running: bar.indeterminate && bar.visible
+                loops: Animation.Infinite
+                NumberAnimation {
+                    from: -fill.width
+                    to: fill.parent.width
+                    duration: 1200
+                    easing.type: Easing.InOutQuad
+                }
+            }
         }
     }
 }

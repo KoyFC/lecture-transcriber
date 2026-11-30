@@ -58,14 +58,22 @@ class RowsModel(QAbstractListModel):
 class RecordingsModel(RowsModel):
     """The recordings, most recent first; it reloads when one changes status."""
 
+    loadedChanged = Signal()
+
     def __init__(self, core: CoreClient) -> None:
         super().__init__(
             ["id", "title", "created", "duration", "status", "subjectName", "subjectColor"], core
         )
         self._core = core
         self._subject = ""  # only the recordings of this subject; empty for all
+        self._loaded = False
         core.eventReceived.connect(self._on_event)
         core.ready.connect(self.refresh)
+
+    @Property(bool, notify=loadedChanged)  # type: ignore[arg-type]
+    def loaded(self) -> bool:
+        """Whether the list has been answered once; until then it is empty only for lack of time."""
+        return self._loaded
 
     @Slot()
     def refresh(self) -> None:
@@ -81,6 +89,9 @@ class RecordingsModel(RowsModel):
     def _on_list(self, reply: dict[str, Any]) -> None:
         if reply["ok"]:
             self.set_rows([self._row(meta) for meta in reply["result"]])
+        if not self._loaded:
+            self._loaded = True
+            self.loadedChanged.emit()
 
     def _on_event(self, event: dict[str, Any]) -> None:
         if event["event"] == "status":

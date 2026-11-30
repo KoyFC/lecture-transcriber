@@ -74,8 +74,10 @@ def test_clock_formats_hours_minutes_and_seconds() -> None:
 def test_recordings_are_listed_and_reloaded_when_one_changes(qt_app: QGuiApplication) -> None:
     core = CoreClient([sys.executable, "-c", SCRIPT])
     recordings = RecordingsModel(core)
+    assert not recordings.loaded
     core.start()  # the daemon announces a status change, which reloads the list
     wait_until(lambda: recordings.rowCount() == 1)
+    assert recordings.loaded
     first = recordings.index(0, 0)
     names = roles(recordings)
     assert recordings.data(first, names["title"]) == "Physics"

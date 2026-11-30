@@ -250,7 +250,22 @@ Page {
             }
             ColumnLayout {
                 anchors.centerIn: parent
-                visible: list.count === 0
+                visible: !recordings.loaded
+                spacing: Theme.spaceMd
+
+                AppText {
+                    Layout.alignment: Qt.AlignHCenter
+                    color: Theme.textSecondary
+                    text: "Loading recordings…"
+                }
+                AppProgressBar {
+                    Layout.preferredWidth: 200
+                    indeterminate: true
+                }
+            }
+            ColumnLayout {
+                anchors.centerIn: parent
+                visible: recordings.loaded && list.count === 0
                 spacing: Theme.spaceMd
 
                 Icon {
