@@ -380,12 +380,29 @@ class Daemon:
 
     def _queue_state(self, state: State) -> State:
         """The queue plus the recordings left out of it (``pending``), newest first."""
+        rows = {row["id"]: row for row in self._cmd_recordings_list()}
         pending = [
             {"id": meta.id, "title": meta.title}
             for meta in self._index.recordings()
             if meta.status == "pending"
         ]
-        return {**state, "pending": pending}
+        return {
+            **state,
+            "items": [self._described(item, rows) for item in state["items"]],
+            "pending": [self._described(item, rows) for item in pending],
+        }
+
+    @staticmethod
+    def _described(item: dict[str, Any], rows: dict[str, dict[str, Any]]) -> dict[str, Any]:
+        """``item`` plus the date, length and subject of its recording, to tell titles apart."""
+        row = rows.get(item["id"], {})
+        return {
+            **item,
+            **{
+                key: row.get(key)
+                for key in ("created", "duration_s", "subject_name", "subject_color")
+            },
+        }
 
     def _cmd_queue_remove(self, id: str) -> None:
         """Leave a waiting recording out of the queue until ``recording.retry`` queues it."""

@@ -23,9 +23,10 @@ import sys, json
 def send(message):
     print(json.dumps(message), flush=True)
 waiting = ['c', 'b']
+DETAILS = {'created': None, 'duration_s': None, 'subject_name': None, 'subject_color': None}
 def queue():
-    items = [{'id': 'a', 'title': 'A', 'state': 'running'}]
-    items += [{'id': i, 'title': i.upper(), 'state': 'waiting'} for i in waiting]
+    items = [{'id': 'a', 'title': 'A', 'state': 'running', **DETAILS}]
+    items += [{'id': i, 'title': i.upper(), 'state': 'waiting', **DETAILS} for i in waiting]
     send({'event': 'queue', 'done': 0, 'items': items, 'pending': []})
 for line in sys.stdin:
     r = json.loads(line)

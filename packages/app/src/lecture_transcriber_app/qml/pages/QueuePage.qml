@@ -89,11 +89,19 @@ Page {
                                 Layout.fillWidth: true
                                 spacing: Theme.spaceSm
 
-                                AppText {
+                                ColumnLayout {
                                     Layout.fillWidth: true
-                                    role: "bodyStrong"
-                                    text: modelData.title
-                                    elide: Text.ElideRight
+                                    spacing: Theme.spaceXs
+
+                                    AppText {
+                                        Layout.fillWidth: true
+                                        role: "bodyStrong"
+                                        text: modelData.title
+                                        elide: Text.ElideRight
+                                    }
+                                    RecordingDetails {
+                                        recording: modelData
+                                    }
                                 }
                                 StatusBadge {
                                     visible: slot.running
@@ -184,11 +192,19 @@ Page {
                             anchors.margins: Theme.spaceLg
                             spacing: Theme.spaceMd
 
-                            AppText {
+                            ColumnLayout {
                                 Layout.fillWidth: true
-                                role: "bodyStrong"
-                                text: modelData.title
-                                elide: Text.ElideRight
+                                spacing: Theme.spaceXs
+
+                                AppText {
+                                    Layout.fillWidth: true
+                                    role: "bodyStrong"
+                                    text: modelData.title
+                                    elide: Text.ElideRight
+                                }
+                                RecordingDetails {
+                                    recording: modelData
+                                }
                             }
                             AppButton {
                                 objectName: "add"

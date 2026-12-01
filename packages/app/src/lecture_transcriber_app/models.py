@@ -35,6 +35,16 @@ def clock(seconds: float) -> str:
     return f"{total // 3600}:{total % 3600 // 60:02d}:{total % 60:02d}"
 
 
+def recording_details(meta: dict[str, Any]) -> dict[str, Any]:
+    """The date, length and subject of a recording as the lists show them."""
+    return {
+        "created": (meta["created"] or "")[:16].replace("T", " "),
+        "duration": clock(meta["duration_s"] or 0),
+        "subjectName": meta["subject_name"] or "",
+        "subjectColor": meta["subject_color"] or "",
+    }
+
+
 class RowsModel(QAbstractListModel):
     """A read-only list whose rows are dicts; each key is a role of the same name in QML."""
 
@@ -110,11 +120,8 @@ class RecordingsModel(RowsModel):
         return {
             "id": meta["id"],
             "title": meta["title"],
-            "created": meta["created"][:16].replace("T", " "),
-            "duration": clock(meta["duration_s"]),
             "status": meta["status"],
-            "subjectName": meta["subject_name"] or "",
-            "subjectColor": meta["subject_color"] or "",
+            **recording_details(meta),
         }
 
 
