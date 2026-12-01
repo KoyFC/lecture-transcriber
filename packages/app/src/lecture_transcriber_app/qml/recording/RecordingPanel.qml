@@ -6,28 +6,9 @@ import "../theme"
 // What is shown while recording: elapsed time, input level and the text heard so far.
 Card {
     id: panel
-    property double startedAt: 0
-    property int elapsed: 0  // seconds
-
-    function clock(seconds) {
-        const two = n => (n < 10 ? "0" : "") + n
-        return two(Math.floor(seconds / 3600)) + ":" + two(Math.floor(seconds / 60) % 60) + ":" + two(seconds % 60)
-    }
-
     visible: recorder.recording
     fill: Theme.bgSurface
     padding: Theme.spaceXl
-
-    Timer {
-        interval: 1000
-        repeat: true
-        running: recorder.recording
-        onRunningChanged: if (running) {
-            panel.startedAt = Date.now()
-            panel.elapsed = 0
-        }
-        onTriggered: panel.elapsed = Math.floor((Date.now() - panel.startedAt) / 1000)
-    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -52,9 +33,8 @@ Card {
                 role: "heading"
                 text: recorder.stopping ? "Saving the recording…" : "Recording"
             }
-            AppText {
+            RecordingClock {
                 color: Theme.textSecondary
-                text: panel.clock(panel.elapsed)
             }
         }
         LevelMeter {
@@ -64,7 +44,8 @@ Card {
         }
         LiveTranscript {
             Layout.fillWidth: true
-            Layout.preferredHeight: 120
+            Layout.fillHeight: true
+            Layout.minimumHeight: 120
             text: recorder.liveText
         }
     }

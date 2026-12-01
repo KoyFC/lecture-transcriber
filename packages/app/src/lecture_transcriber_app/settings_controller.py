@@ -35,6 +35,11 @@ class SettingsController(QObject):
         return self._models
 
     @Property(list, notify=changed)  # type: ignore[arg-type]
+    def liveModels(self) -> list[dict[str, Any]]:
+        """The models for the text shown while recording, after the choice of using the model."""
+        return [{"name": "", "label": "Same as model"}, *self._models]
+
+    @Property(list, notify=changed)  # type: ignore[arg-type]
     def engines(self) -> list[dict[str, Any]]:
         """The optional engines, each with a label and whether to suggest it for this computer."""
         # the only optional engine is OpenVINO, which only runs on an Intel integrated GPU
@@ -101,12 +106,25 @@ class SettingsController(QObject):
     @Slot(str)
     def chooseModel(self, model: str) -> None:
         """Use ``model``, downloading it first if it is not installed."""
+        self._use_model("model", model)
+
+    @Slot(str)
+    def chooseLiveModel(self, model: str) -> None:
+        """Use ``model`` for the text shown while recording; empty means the same as the model."""
+        if model == "":
+            self.choose("live_model", None)
+        else:
+            self._use_model("live_model", model)
+
+    def _use_model(self, setting: str, model: str) -> None:
         if any(m["name"] == model and m["installed"] for m in self._models):
-            self.choose("model", model)
+            self.choose(setting, model)
             return
         self._installing, self._progress, self._message = model, 0.0, ""
         self.changed.emit()
-        self._core.call("install", {"model": model}, lambda reply: self._on_installed(model, reply))
+        self._core.call(
+            "install", {"model": model}, lambda reply: self._on_installed(setting, model, reply)
+        )
 
     @Slot(str)
     def installEngine(self, variant: str) -> None:
@@ -124,11 +142,11 @@ class SettingsController(QObject):
         self.load()
         self.changed.emit()
 
-    def _on_installed(self, model: str, reply: dict[str, Any]) -> None:
+    def _on_installed(self, setting: str, model: str, reply: dict[str, Any]) -> None:
         self._installing = ""
         if reply["ok"]:
             self.load()
-            self.choose("model", model)
+            self.choose(setting, model)
         else:
             self._message = reply["error"]
         self.changed.emit()

@@ -16,6 +16,7 @@ class Settings:
     microphone: str | None = None  # None: the system default
     language: str = "auto"
     model: str | None = None  # None until the first-run wizard has picked one
+    live_model: str | None = None  # a faster model for the text shown while recording; None: model
     device: str = "auto"  # one of DEVICES
     subject_colors: bool = True
     appearance: str = "system"  # one of APPEARANCES

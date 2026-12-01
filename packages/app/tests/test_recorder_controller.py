@@ -57,6 +57,7 @@ def test_it_follows_a_recording_from_start_to_final_pass(qt_app: QGuiApplication
     recorder.start("Class", "")
     wait_until(lambda: recorder.liveText == "Hello ")  # the other recording's text is ignored
     assert recorder.recording
+    assert recorder.startedAt != 0
     assert recorder.engineState == "ready"
     assert recorder.level == pytest.approx(0.5)
     recorder.stop()
@@ -64,6 +65,7 @@ def test_it_follows_a_recording_from_start_to_final_pass(qt_app: QGuiApplication
     wait_until(lambda: recorder.progress == pytest.approx(0.5))
     assert not recorder.recording
     assert not recorder.stopping
+    assert recorder.startedAt == 0
     assert recorder.transcribing
     assert recorder.level == 0.0
     core.call("finish", {}, lambda reply: None)
@@ -78,6 +80,7 @@ def test_a_refused_start_shows_the_reason(qt_app: QGuiApplication) -> None:
     core.start()
     recorder.start("fail", "")
     wait_until(lambda: recorder.message == "no model")
+    assert recorder.startedAt == 0
     assert not recorder.recording
     core.shutdown()
 

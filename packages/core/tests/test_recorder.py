@@ -13,12 +13,20 @@ from lecture_transcriber_core.audio import SAMPLE_RATE
 from lecture_transcriber_core.audio.capture import FileSource
 from lecture_transcriber_core.engine.errors import EngineUnavailableError
 from lecture_transcriber_core.engine.process import EngineProcess
-from lecture_transcriber_core.recorder import LiveRecording, final_pass, level_db, read_samples
+from lecture_transcriber_core.recorder import (
+    LIVE_MAX_S,
+    MERGE_MAX_S,
+    LiveRecording,
+    final_pass,
+    level_db,
+    merge_chunks,
+    read_samples,
+)
 from lecture_transcriber_core.recordings import Recording, RecordingStore
 from lecture_transcriber_core.transcription.chunker import Chunk
 
 FAKE_SERVER = [sys.executable, str(Path(__file__).with_name("fake_whisper_server.py"))]
-SECONDS = 65  # three chunks
+SECONDS = 65  # several live chunks, three of the final pass
 
 
 @pytest.fixture
@@ -62,15 +70,36 @@ def test_audio_is_saved_exactly_and_every_chunk_is_transcribed(
     with wave.open(str(audio_file)) as expected, wave.open(str(recording.wav_path)) as saved:
         assert saved.readframes(saved.getnframes()) == expected.readframes(expected.getnframes())
     entries = _entries(recording)
-    assert len(entries) == 3
     assert entries[0][0] == 0.0
     assert entries[-1][1] == SECONDS
     assert all(a[1] == b[0] for a, b in pairwise(entries))
+    assert all(end - start <= MERGE_MAX_S for start, end in entries)
     assert recording.meta.status == "transcribing"
     assert recording.meta.duration_s == SECONDS
     kinds = {event["event"] for event in events}
     assert {"level", "segment", "engine"} <= kinds
-    assert [e["text"] for e in events if e["event"] == "segment"] == ["Hello world."] * 3
+    texts = [e["text"] for e in events if e["event"] == "segment"]
+    assert texts == ["Hello world."] * len(entries)
+
+
+def test_the_first_live_text_does_not_wait_for_a_long_chunk(
+    tmp_path: Path, audio_file: Path
+) -> None:
+    recording, _ = _record(tmp_path, audio_file)
+
+    assert _entries(recording)[0][1] <= LIVE_MAX_S
+
+
+def test_merge_chunks_joins_consecutive_chunks_up_to_the_limit() -> None:
+    eight = 8 * SAMPLE_RATE
+    chunks = [Chunk(i * eight, (i + 1) * eight) for i in range(3)]
+
+    assert merge_chunks(chunks, 20 * SAMPLE_RATE) == [
+        Chunk(0, 2 * eight),
+        Chunk(2 * eight, 3 * eight),
+    ]
+    assert merge_chunks(chunks[:1], 20 * SAMPLE_RATE) == chunks[:1]
+    assert merge_chunks([], 20 * SAMPLE_RATE) == []
 
 
 def test_an_engine_crash_loses_nothing(
@@ -80,7 +109,9 @@ def test_an_engine_crash_loses_nothing(
     monkeypatch.setenv("FAKE_CRASH_REQUESTS", "2")
     recording, events = _record(tmp_path, audio_file)
 
-    assert len(_entries(recording)) == 3
+    entries = _entries(recording)
+    assert (entries[0][0], entries[-1][1]) == (0.0, SECONDS)
+    assert all(a[1] == b[0] for a, b in pairwise(entries))
     assert {"event": "engine", "state": "restarted"} in events
 
 

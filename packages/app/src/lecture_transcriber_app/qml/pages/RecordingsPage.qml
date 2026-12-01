@@ -67,6 +67,8 @@ Page {
 
         RecordingPanel {
             Layout.fillWidth: true
+            Layout.fillHeight: recorder.recording
+            Layout.minimumHeight: 260
         }
 
         ColumnLayout {
@@ -111,6 +113,7 @@ Page {
         Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.minimumHeight: 120
             visible: page.searching
 
             ListView {
@@ -177,6 +180,7 @@ Page {
         Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.minimumHeight: 120
             visible: !page.searching
 
             ListView {

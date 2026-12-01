@@ -112,6 +112,21 @@ def test_choosing_a_missing_model_downloads_it_first(qt_app: QGuiApplication) ->
     core.shutdown()
 
 
+def test_the_live_model_is_optional_and_downloaded_when_missing(qt_app: QGuiApplication) -> None:
+    core, settings = started()
+    wait_until(lambda: len(models(settings)) == 2)
+    live_models = cast(list[dict[str, Any]], settings.liveModels)
+    assert [m["name"] for m in live_models] == ["", "tiny", "small"]
+    assert live_models[0]["label"] == "Same as model"
+    settings.chooseLiveModel("small")
+    assert str(settings.installing) == "small"
+    wait_until(lambda: values(settings).get("live_model") == "small")
+    assert "model" not in values(settings) or values(settings)["model"] is None
+    settings.chooseLiveModel("")
+    wait_until(lambda: values(settings).get("live_model") is None)
+    core.shutdown()
+
+
 def test_the_system_default_microphone_is_saved_as_null(qt_app: QGuiApplication) -> None:
     core, settings = started()
     settings.choose("microphone", "USB mic")

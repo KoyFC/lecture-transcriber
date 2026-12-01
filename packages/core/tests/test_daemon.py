@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -15,12 +16,14 @@ from lecture_transcriber_core.audio import SAMPLE_RATE
 from lecture_transcriber_core.audio.capture import FileSource
 from lecture_transcriber_core.daemon import Daemon
 from lecture_transcriber_core.download import Downloader
+from lecture_transcriber_core.engine.launch import prepare_engine
 from lecture_transcriber_core.engines import EngineStore
 from lecture_transcriber_core.index import Index
 from lecture_transcriber_core.models import VAD_MODEL, ModelSpec, ModelStore
 from lecture_transcriber_core.paths import DATA_DIR_ENV
 from lecture_transcriber_core.recordings import Recording, RecordingStore
 from lecture_transcriber_core.remote_file import RemoteFile, sha256_of
+from lecture_transcriber_core.settings import Settings
 from lecture_transcriber_core.subjects import DEFAULT_COLOR, SubjectStore
 
 FAKE_SERVER = [sys.executable, str(Path(__file__).with_name("fake_whisper_server.py"))]
@@ -55,7 +58,7 @@ class Harness:
         self.messages: list[dict[str, Any]] = []
         folder = tmp_path / "models"
         folder.mkdir(exist_ok=True)
-        specs = {name: _spec(folder, name) for name in ("small", VAD_MODEL)}
+        specs = {name: _spec(folder, name) for name in ("small", "tiny", VAD_MODEL)}
         self.daemon = Daemon(
             self.messages.append,
             RecordingStore(tmp_path / "recordings"),
@@ -133,7 +136,7 @@ def test_gpus_are_listed_once_the_model_is_installed(
 
 def test_models_list_hides_the_voice_activity_model(harness: Harness) -> None:
     names = [model["name"] for model in harness.call("models.list")["result"]]
-    assert names == ["small"]
+    assert names == ["small", "tiny"]
 
 
 def test_recording_needs_a_chosen_model(harness: Harness) -> None:
@@ -155,6 +158,56 @@ def test_record_then_stop_leaves_a_finished_transcript(harness: Harness) -> None
     assert result["segments"]
     listed = harness.call("recordings.list")["result"]
     assert [entry["id"] for entry in listed] == [recording_id]
+
+
+def test_recordings_left_unfinished_by_a_crash_are_transcribed_on_start(
+    tmp_path: Path, audio_file: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(DATA_DIR_ENV, str(tmp_path / "data"))
+    settings = Settings()
+    settings.update({"model": "small", "device": "cpu", "language": "en"})
+    settings.save()
+    stuck = RecordingStore(tmp_path / "recordings").create("Stuck", "mic")  # status: recording
+    shutil.copy(audio_file, stuck.wav_path)
+
+    harness = Harness(tmp_path, audio_file)
+    try:
+        harness.wait_for_status("done")
+        assert Recording(stuck.folder).meta.status == "done"
+    finally:
+        harness.daemon.shutdown()
+
+
+def test_unfinished_recordings_fail_when_there_is_no_model_to_transcribe_them(
+    tmp_path: Path, audio_file: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(DATA_DIR_ENV, str(tmp_path / "data"))
+    stuck = RecordingStore(tmp_path / "recordings").create("Stuck", "mic")
+
+    harness = Harness(tmp_path, audio_file)
+    harness.daemon.shutdown()
+
+    meta = Recording(stuck.folder).meta
+    assert (meta.status, meta.error) == ("failed", "choose a model first")
+
+
+def test_the_live_text_can_use_a_faster_model_than_the_final_pass(
+    harness: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    prepared: list[str] = []
+
+    def spy(device: str, model: Path, vad: Path, command_for: Any) -> Any:
+        prepared.append(model.stem)
+        return prepare_engine(device, model, vad, command_for)
+
+    monkeypatch.setattr("lecture_transcriber_core.daemon.prepare_engine", spy)
+    harness.call("settings.set", model="small", live_model="tiny", device="cpu")
+    harness.call("record.start")
+    harness.wait_for(lambda m: m.get("event") == "segment")
+    harness.call("record.stop")
+    harness.wait_for_status("done")
+
+    assert prepared == ["small", "tiny"]  # the final pass reuses the first launch
 
 
 def test_a_recording_is_listed_as_soon_as_it_starts_and_can_be_searched_when_done(
