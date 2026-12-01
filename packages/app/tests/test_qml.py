@@ -1,5 +1,6 @@
 import os
 import sys
+import time
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")  # no display needed
@@ -57,3 +58,27 @@ def test_each_part_loads_without_warnings(qt_app: QGuiApplication, path: Path) -
     assert item is not None, component.errorString()
     qt_app.processEvents()
     assert warnings == []
+
+
+def test_a_bar_that_stops_being_indeterminate_fills_from_the_left(qt_app: QGuiApplication) -> None:
+    engine, _objects, _warnings = engine_with_context()
+    component = QQmlComponent(
+        engine, QUrl.fromLocalFile(str(QML / "controls" / "AppProgressBar.qml"))
+    )
+    bar = component.create()
+    assert bar is not None, component.errorString()
+    fill = bar.findChild(QObject, "fill")
+    assert fill is not None
+    bar.setProperty("width", 200)  # the slide has nowhere to go in a bar without width
+    bar.setProperty("indeterminate", True)
+    deadline = time.monotonic() + 0.5
+    while time.monotonic() < deadline:
+        qt_app.processEvents()
+    assert fill.property("x") != 0  # the segment slides while it is indeterminate
+
+    bar.setProperty("indeterminate", False)
+    for _ in range(20):
+        qt_app.processEvents()
+        time.sleep(0.01)
+
+    assert fill.property("x") == 0

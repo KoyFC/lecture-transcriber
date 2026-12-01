@@ -53,7 +53,7 @@ ApplicationWindow {
 
     function show(name) {
         section = name
-        const pages = { recordings: recordingsPage, subjects: subjectsPage, settings: settingsPage }
+        const pages = { recordings: recordingsPage, queue: queuePage, subjects: subjectsPage, settings: settingsPage }
         stack.replace(null, pages[name], {}, StackView.Immediate)
     }
 
@@ -73,6 +73,10 @@ ApplicationWindow {
         TranscriptPage {
             onBack: stack.pop()
         }
+    }
+    Component {
+        id: queuePage
+        QueuePage {}
     }
     Component {
         id: subjectsPage
@@ -151,6 +155,36 @@ ApplicationWindow {
                         onClicked: window.show("settings")
                     }
                     Item { Layout.fillHeight: true }
+
+                    // Shows while something is being transcribed; opens the Queue.
+                    AbstractButton {
+                        id: queueBlock
+                        Layout.fillWidth: true
+                        visible: queue.active || queue.pending.length > 0
+                        padding: Theme.spaceMd
+                        onClicked: window.show("queue")
+
+                        contentItem: ColumnLayout {
+                            spacing: Theme.spaceSm
+
+                            AppText {
+                                role: "captionStrong"
+                                text: queue.label
+                                color: window.section === "queue" ? Theme.accent : Theme.textSecondary
+                            }
+                            AppProgressBar {
+                                Layout.fillWidth: true
+                                visible: queue.active
+                                indeterminate: queue.progress < 0
+                                value: queue.progress
+                            }
+                        }
+                        background: Rectangle {
+                            radius: Theme.radiusMd
+                            color: window.section === "queue" ? Theme.bgSelected
+                                : queueBlock.hovered ? Theme.bgSurfaceHover : "transparent"
+                        }
+                    }
                 }
             }
 

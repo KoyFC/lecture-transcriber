@@ -79,7 +79,8 @@ Page {
             AppText {
                 role: "caption"
                 color: Theme.textSecondary
-                text: recorder.progress < 0 ? "Starting the transcription…" : "Transcribing…"
+                text: recorder.waiting ? "Waiting for its turn…"
+                    : recorder.progress < 0 ? "Starting the transcription…" : "Transcribing…"
             }
             AppProgressBar {
                 Layout.fillWidth: true

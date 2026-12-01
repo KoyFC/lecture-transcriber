@@ -14,6 +14,7 @@ All notable changes to Lecture Transcriber are written here, newest version firs
 - Settings > Device has a new `igpu` option for the integrated GPU: OpenVINO on it if it is an Intel one and OpenVINO is installed, else Vulkan. It is also accepted by `settings.set` and `--device`. The daemon's `devices.gpus` tells which GPUs are `integrated`, and Settings only offers `gpu` and `igpu` when the computer has such a GPU (a saved one is always shown).
 
 - Settings > Transcription > Live model: a smaller model for the text shown while recording, so it appears sooner on slow computers. It is downloaded when chosen, and "Same as model" (the default) keeps using the model for both. The final transcript always uses the model. It is saved as `live_model` in `settings.json` and the daemon's `settings.set` accepts it.
+- A transcription queue: recordings wait for their final pass one at a time, and the newest one goes first (the one already running is never interrupted). While something is transcribing, a block at the bottom of the sidebar shows "Transcribing 1 / 3" with a progress bar and opens the new Queue page, which lists the running recording with its progress and the waiting ones in the order they will run. The waiting ones are dragged (from anywhere but their buttons) or moved with arrows to change their order, and a Remove button leaves one out of the queue, in a "To transcribe" section (status `pending`) where it stays, also after a restart, until "Add to queue" queues it again. The running one cannot be moved or removed. The daemon sends `queue` events (with the `pending` recordings) and answers `queue.list`, `queue.move` and `queue.remove`; `recording.retry` also queues a `pending` recording.
 - While recording, a red border around the window, a "REC" indicator with the elapsed time in the status bar and a red dot on Recordings in the sidebar show on every page.
 
 ### Changed
@@ -25,8 +26,10 @@ All notable changes to Lecture Transcriber are written here, newest version firs
 - The Package and Engine Binaries workflows skip Windows unless the repository variable `WINDOWS_BUILDS` is `true`, while Smart App Control blocks the unsigned engine (#6). Releases have no Windows installer or engines meanwhile.
 
 ### Fixed
+- The progress bar sometimes filled from the right: after sliding while the length was unknown it kept the position where the slide stopped.
 - Recordings left as "Recording" or "Transcribing" after the app was killed or crashed stay that way forever: the daemon now repairs them when it starts and runs their transcription (or marks them "Failed" if there is no model to do it).
 - The recording clock showed a wrong time after switching pages while recording.
+- Retrying a recording that is already waiting to be transcribed is refused instead of running it twice.
 - Pressing Stop no longer leaves the window looking frozen: the button says "Stopping…" and the recording card "Saving the recording…" while the chunk being transcribed finishes, then a bar says "Starting the transcription…" and "Transcribing…" until the transcript is done. The daemon also answers other requests meanwhile.
 - The whole computer no longer freezes (black screen, forced power-off) when transcribing on an Intel integrated GPU: `auto` and `gpu` ran OpenVINO on it, and its driver (Xe with `intel-compute-runtime`) got stuck on a Core Ultra 7 258V under Fedora. Only the new `igpu` device does that now.
 
