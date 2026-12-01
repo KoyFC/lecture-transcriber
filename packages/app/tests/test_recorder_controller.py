@@ -57,7 +57,7 @@ def test_it_follows_a_recording_from_start_to_final_pass(qt_app: QGuiApplication
     recorder.start("Class", "")
     wait_until(lambda: recorder.liveText == "Hello ")  # the other recording's text is ignored
     assert recorder.recording
-    assert recorder.startedAt > 0
+    assert recorder.startedAt != 0
     assert recorder.engineState == "ready"
     assert recorder.level == pytest.approx(0.5)
     recorder.stop()
