@@ -199,24 +199,23 @@ Page {
                     }
                 }
             }
+        }
+    }
 
-            ColumnLayout {
-                Layout.fillWidth: true
-                Layout.topMargin: Theme.space2xl
-                visible: list.count === 0 && queue.pending.length === 0
-                spacing: Theme.spaceMd
+    ColumnLayout {
+        anchors.centerIn: parent
+        visible: list.count === 0 && queue.pending.length === 0
+        spacing: Theme.spaceMd
 
-                AppText {
-                    Layout.alignment: Qt.AlignHCenter
-                    role: "heading"
-                    text: "Nothing to transcribe"
-                }
-                AppText {
-                    Layout.alignment: Qt.AlignHCenter
-                    color: Theme.textSecondary
-                    text: "Recordings wait here for their transcription, the newest first."
-                }
-            }
+        AppText {
+            Layout.alignment: Qt.AlignHCenter
+            role: "heading"
+            text: "Nothing to transcribe"
+        }
+        AppText {
+            Layout.alignment: Qt.AlignHCenter
+            color: Theme.textSecondary
+            text: "Recordings wait here for their transcription, the newest first."
         }
     }
 }
