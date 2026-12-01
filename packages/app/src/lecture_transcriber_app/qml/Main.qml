@@ -160,7 +160,7 @@ ApplicationWindow {
                     AbstractButton {
                         id: queueBlock
                         Layout.fillWidth: true
-                        visible: queue.active
+                        visible: queue.active || queue.pending.length > 0
                         padding: Theme.spaceMd
                         onClicked: window.show("queue")
 
@@ -174,6 +174,7 @@ ApplicationWindow {
                             }
                             AppProgressBar {
                                 Layout.fillWidth: true
+                                visible: queue.active
                                 indeterminate: queue.progress < 0
                                 value: queue.progress
                             }

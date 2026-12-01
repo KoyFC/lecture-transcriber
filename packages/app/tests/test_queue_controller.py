@@ -18,12 +18,12 @@ import sys, json
 def send(message):
     print(json.dumps(message), flush=True)
 def queue(done, *items):
-    send({'event': 'queue', 'done': done,
+    send({'event': 'queue', 'done': done, 'pending': [],
           'items': [{'id': i, 'title': i.upper(), 'state': s} for i, s in items]})
 for line in sys.stdin:
     r = json.loads(line)
     if r['cmd'] == 'queue.list':
-        send({'id': r['id'], 'ok': True, 'result': {'done': 0, 'items': []}})
+        send({'id': r['id'], 'ok': True, 'result': {'done': 0, 'items': [], 'pending': []}})
     elif r['cmd'] == 'one':
         queue(0, ('a', 'running'))
     elif r['cmd'] == 'three':
@@ -31,6 +31,8 @@ for line in sys.stdin:
         send({'event': 'progress', 'id': 'a', 'stage': 'final', 'done': 5, 'total': 10})
     elif r['cmd'] == 'second':
         queue(1, ('c', 'running'), ('b', 'waiting'))
+    elif r['cmd'] == 'left_out':
+        send({'event': 'queue', 'done': 0, 'items': [], 'pending': [{'id': 'p', 'title': 'P'}]})
     elif r['cmd'] == 'empty':
         queue(0)
 """
@@ -70,6 +72,8 @@ def test_it_follows_the_queue_and_the_progress_of_the_running_job(qt_app: QGuiAp
     wait_until(lambda: queue.label == "Transcribing 2 / 3")
     assert queue.progress == -1.0  # another job runs now: its length is not known yet
 
-    core.call("empty", {}, lambda _: None)
+    core.call("left_out", {}, lambda _: None)
     wait_until(lambda: not queue.active)
+    assert cast(Any, queue).pending == [{"id": "p", "title": "P"}]
+    assert queue.label == "1 to transcribe"
     core.shutdown()

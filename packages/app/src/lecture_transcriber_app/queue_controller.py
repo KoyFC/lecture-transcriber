@@ -14,6 +14,7 @@ class QueueController(QObject):
         super().__init__(core)
         self._core = core
         self._items: list[dict[str, Any]] = []
+        self._pending: list[dict[str, str]] = []
         self._done = 0
         self._progress = -1.0  # of the running one; negative while its length is unknown
         core.ready.connect(self.refresh)
@@ -25,6 +26,11 @@ class QueueController(QObject):
         ``id``, ``title``, ``state`` (``running`` or ``waiting``) and ``progress``."""
         return [{**item, "progress": self._progress_of(item)} for item in self._items]
 
+    @Property(list, notify=changed)  # type: ignore[arg-type]
+    def pending(self) -> list[dict[str, str]]:
+        """The recordings left out of the queue, as ``id`` and ``title``."""
+        return self._pending
+
     @Property(bool, notify=changed)  # type: ignore[arg-type]
     def active(self) -> bool:
         return bool(self._items)
@@ -33,6 +39,8 @@ class QueueController(QObject):
     def label(self) -> str:
         """For example ``Transcribing 1 / 3``: the one running, of all those since the queue
         last was empty."""
+        if not self._items:
+            return f"{len(self._pending)} to transcribe"
         return f"Transcribing {self._done + 1} / {self._done + len(self._items)}"
 
     @Property(float, notify=changed)  # type: ignore[arg-type]
@@ -48,6 +56,16 @@ class QueueController(QObject):
         """Put a waiting recording at ``position`` among the waiting ones (0 runs next)."""
         self._core.call("queue.move", {"id": recording_id, "position": position}, lambda _: None)
 
+    @Slot(str)
+    def remove(self, recording_id: str) -> None:
+        """Leave a waiting recording out of the queue."""
+        self._core.call("queue.remove", {"id": recording_id}, lambda _: None)
+
+    @Slot(str)
+    def add(self, recording_id: str) -> None:
+        """Queue a recording that was left out."""
+        self._core.call("recording.retry", {"id": recording_id}, lambda _: None)
+
     def _progress_of(self, item: dict[str, Any]) -> float:
         return self._progress if item["state"] == "running" else -1.0
 
@@ -57,7 +75,7 @@ class QueueController(QObject):
 
     def _set(self, state: dict[str, Any]) -> None:
         running = self._running_id(self._items)
-        self._items, self._done = state["items"], state["done"]
+        self._items, self._done, self._pending = state["items"], state["done"], state["pending"]
         if self._running_id(self._items) != running:
             self._progress = -1.0
         self.changed.emit()

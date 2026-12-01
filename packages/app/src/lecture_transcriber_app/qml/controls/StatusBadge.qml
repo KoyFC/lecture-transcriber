@@ -1,7 +1,7 @@
 import QtQuick
 import "../theme"
 
-// The status of a recording as a colored pill: recording, transcribing, done or failed.
+// The status of a recording as a colored pill: recording, transcribing, done, failed or pending (left out of the queue).
 Rectangle {
     id: badge
     property string status
@@ -11,6 +11,7 @@ Rectangle {
         recording: [Theme.record, Theme.dangerSubtle, "Recording"],
         transcribing: [Theme.accent, Theme.accentSubtle, "Transcribing"],
         done: [Theme.success, Theme.successSubtle, "Done"],
+        pending: [Theme.textSecondary, Theme.bgSurfaceHover, "To transcribe"],
         failed: [Theme.danger, Theme.dangerSubtle, "Failed"]
     })[status] || [Theme.textSecondary, Theme.bgSurfaceHover, status]
 
