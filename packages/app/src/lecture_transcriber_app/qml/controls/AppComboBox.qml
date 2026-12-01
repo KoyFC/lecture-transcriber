@@ -9,10 +9,12 @@ ComboBox {
     leftPadding: Theme.spaceMd
     rightPadding: 2 * Theme.spaceMd + 16
     font.pixelSize: Theme.fontBody
+    property int textAlignment: Text.AlignLeft
 
     contentItem: AppText {
         text: box.displayText
         elide: Text.ElideRight
+        horizontalAlignment: box.textAlignment
         verticalAlignment: Text.AlignVCenter
     }
 
@@ -49,6 +51,7 @@ ComboBox {
         contentItem: AppText {
             text: option.text
             elide: Text.ElideRight
+            horizontalAlignment: box.textAlignment
             verticalAlignment: Text.AlignVCenter
             color: box.currentIndex === option.index ? Theme.accent : Theme.textPrimary
         }

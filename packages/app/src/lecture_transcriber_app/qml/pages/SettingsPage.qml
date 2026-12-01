@@ -62,6 +62,7 @@ Page {
                     label: "Microphone"
                     AppComboBox {
                         width: 240
+                        textAlignment: Text.AlignRight
                         model: settings.microphones
                         currentIndex: Math.max(0, model.indexOf(settings.values.microphone))
                         onActivated: index => settings.choose("microphone", index === 0 ? null : model[index])
@@ -77,6 +78,7 @@ Page {
                     description: "Language of your lectures"
                     AppComboBox {
                         width: 240
+                        textAlignment: Text.AlignRight
                         model: settings.languages
                         currentIndex: Math.max(0, model.indexOf(settings.values.language))
                         onActivated: index => settings.choose("language", model[index])
@@ -87,6 +89,7 @@ Page {
                     description: "Larger models are more accurate but slower"
                     AppComboBox {
                         width: 240
+                        textAlignment: Text.AlignRight
                         enabled: settings.installing === ""
                         model: settings.models
                         textRole: "label"
@@ -100,6 +103,7 @@ Page {
                     description: "A smaller model for the text shown while recording, so it appears sooner. The final transcript uses the model above"
                     AppComboBox {
                         width: 240
+                        textAlignment: Text.AlignRight
                         enabled: settings.installing === ""
                         model: settings.liveModels
                         textRole: "label"
@@ -112,7 +116,8 @@ Page {
                     label: "Transcription order"
                     description: "Oldest first: the one that joined the queue first goes first. Newest first: the latest one goes first. The waiting ones can still be dragged in the Queue page"
                     AppComboBox {
-                        width: 200
+                        width: 240
+                        textAlignment: Text.AlignRight
                         model: settings.queueOrders
                         textRole: "label"
                         valueRole: "name"
@@ -152,6 +157,7 @@ Page {
                     description: "auto: a discrete GPU, else the CPU. gpu: discrete GPU. igpu: integrated GPU (experimental, may freeze some computers)"
                     AppComboBox {
                         width: 240
+                        textAlignment: Text.AlignRight
                         model: settings.devices
                         currentIndex: Math.max(0, model.indexOf(settings.values.device))
                         onActivated: index => settings.choose("device", model[index])
@@ -189,6 +195,7 @@ Page {
                     label: "Theme"
                     AppComboBox {
                         width: 240
+                        textAlignment: Text.AlignRight
                         model: ["System", "Light", "Dark"]
                         currentIndex: Math.max(0, page.appearances.indexOf(settings.values.appearance || "system"))
                         onActivated: index => settings.choose("appearance", page.appearances[index])

@@ -20,6 +20,7 @@ from lecture_transcriber_app.core_client import CoreClient
 from lecture_transcriber_app.main import MAIN_QML
 from lecture_transcriber_app.models import RecordingsModel
 
+STEP = 160  # pixels a notch of the wheel scrolls, as in WheelScroll.qml
 SUBJECTS = [{"id": "s1", "name": "Physics", "color": "#3b82f6"}]
 
 
@@ -155,13 +156,13 @@ def test_the_wheel_scrolls_a_whole_step_per_notch(qt_app: QGuiApplication) -> No
             False,
         )
         QCoreApplication.sendEvent(page.window, event)
-        QTest.qWait(50)
+        QTest.qWait(300)  # the view glides to its place
 
     start = lst.property("contentY")
     notch(-1)
-    assert lst.property("contentY") == start + 120
+    assert lst.property("contentY") == start + STEP
     notch(-2)
-    assert lst.property("contentY") == start + 360
+    assert lst.property("contentY") == start + 3 * STEP
     notch(5)
     assert lst.property("contentY") == start  # not above the top
     page.core.shutdown()

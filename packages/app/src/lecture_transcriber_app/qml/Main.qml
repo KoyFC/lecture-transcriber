@@ -182,10 +182,20 @@ ApplicationWindow {
                         contentItem: ColumnLayout {
                             spacing: Theme.spaceSm
 
-                            AppText {
-                                role: "captionStrong"
-                                text: queue.label
-                                color: window.section === "queue" ? Theme.accent : Theme.textSecondary
+                            RowLayout {
+                                spacing: Theme.spaceSm
+
+                                Icon {
+                                    glyph: "queue"
+                                    size: 16
+                                    color: window.section === "queue" ? Theme.accent : Theme.textSecondary
+                                }
+                                AppText {
+                                    Layout.fillWidth: true
+                                    role: "captionStrong"
+                                    text: queue.label
+                                    color: window.section === "queue" ? Theme.accent : Theme.textSecondary
+                                }
                             }
                             AppProgressBar {
                                 Layout.fillWidth: true

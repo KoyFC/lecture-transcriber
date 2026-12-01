@@ -24,6 +24,7 @@ All notable changes to Lecture Transcriber are written here, newest version firs
 - An "Open folder" button on the Recordings page, which shows the folder with all the recordings in the file manager, and a "Show in folder" entry in the menu of a recording, which shows the folder of that recording (its audio and transcript).
 - The right-click menu of a recording also works on the latest recording of Home.
 - A history under the queue on the Queue page: the latest 20 transcriptions that finished, which open on a click, have the same right-click menu as in Recordings and lead to the Recordings page with "All recordings". An empty queue no longer hides it: it says "Nothing to transcribe" above it.
+- The Queue block of the sidebar has an icon, and the drop-downs of the settings are all the same width with their text at the right.
 
 ### Changed
 - Stopping a recording asks for its name and whether to transcribe it now. "Add to queue" queues it; "Keep for later" (or Esc) leaves it in "To transcribe" until it is added from the Queue page, from the context menu or by clicking it. The daemon's `record.stop` replies with the `id` and `title` and leaves the recording `pending`; a recording cut short by closing the app is still transcribed on the next start.
@@ -35,7 +36,7 @@ All notable changes to Lecture Transcriber are written here, newest version firs
 - The Package and Engine Binaries workflows skip Windows unless the repository variable `WINDOWS_BUILDS` is `true`, while Smart App Control blocks the unsigned engine (#6). Releases have no Windows installer or engines meanwhile.
 
 ### Fixed
-- Scrolling with the mouse wheel or the touchpad is faster and steadier in every list, the transcript, the settings and the drop-downs: a notch of the wheel moves one whole step instead of a few pixels.
+- Scrolling with the mouse wheel or the touchpad is faster and glides like the system's own in every list, the transcript, the settings and the drop-downs: a notch of the wheel moves 160 pixels instead of a few.
 - The list of recordings jumped back to the top when a recording was opened and closed, or when any recording changed. It is now updated in place and keeps where it was scrolled to.
 - The Record button says "Starting…" and is disabled until the recording has started, instead of giving no feedback.
 - Recordings left as "Recording" or "Transcribing" after the app was killed or crashed stay that way forever: the daemon now repairs them when it starts and runs their transcription (or marks them "Failed" if there is no model to do it).
