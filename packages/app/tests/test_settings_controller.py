@@ -72,6 +72,10 @@ def engines(settings: SettingsController) -> list[dict[str, Any]]:
     return cast(list[dict[str, Any]], settings.engines)
 
 
+def devices(settings: SettingsController) -> list[str]:
+    return cast(list[str], settings.devices)
+
+
 def started() -> tuple[CoreClient, SettingsController]:
     core = CoreClient([sys.executable, "-c", SCRIPT])
     settings = SettingsController(core)
@@ -119,12 +123,12 @@ def test_the_system_default_microphone_is_saved_as_null(qt_app: QGuiApplication)
 
 def test_only_the_gpu_devices_that_exist_are_offered(qt_app: QGuiApplication) -> None:
     core, settings = started()
-    assert settings.devices == ["auto", "cpu"]  # nothing is known about the GPUs yet
-    wait_until(lambda: "igpu" in settings.devices)
-    assert settings.devices == ["auto", "igpu", "cpu"]  # the fake daemon has one integrated GPU
+    assert devices(settings) == ["auto", "cpu"]  # nothing is known about the GPUs yet
+    wait_until(lambda: "igpu" in devices(settings))
+    assert devices(settings) == ["auto", "igpu", "cpu"]  # the fake daemon has one integrated GPU
     settings.choose("device", "gpu")
     wait_until(lambda: values(settings).get("device") == "gpu")
-    assert settings.devices == ["auto", "gpu", "igpu", "cpu"]  # a saved device stays in the list
+    assert devices(settings) == ["auto", "gpu", "igpu", "cpu"]  # a saved device stays in the list
     core.shutdown()
 
 
