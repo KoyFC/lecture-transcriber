@@ -25,6 +25,7 @@ class SettingsController(QObject):
         self._models: list[dict[str, Any]] = []
         self._engines: list[dict[str, Any]] = []  # the optional ones, as the core lists them
         self._gpus: list[dict[str, Any]] = []
+        self._gpus_asked = False  # the core has answered about the GPUs, with some or none
         self._installing = ""  # the model or engine being downloaded
         self._progress = 0.0
         self._message = ""
@@ -92,6 +93,11 @@ class SettingsController(QObject):
             }
             for gpu in self._gpus
         ]
+
+    @Property(bool, notify=changed)  # type: ignore[arg-type]
+    def searchingDevices(self) -> bool:
+        """Whether the core has not yet answered which GPUs there are."""
+        return not self._gpus_asked
 
     @Property(dict, notify=changed)  # type: ignore[arg-type]
     def values(self) -> dict[str, Any]:
@@ -195,9 +201,10 @@ class SettingsController(QObject):
             self.changed.emit()
 
     def _on_gpus(self, reply: dict[str, Any]) -> None:
+        self._gpus_asked = True
         if reply["ok"]:
             self._gpus = reply["result"]
-            self.changed.emit()
+        self.changed.emit()
 
     def _on_event(self, event: dict[str, Any]) -> None:
         if event["event"] == "progress" and event.get("stage") == "install" and self._installing:

@@ -122,18 +122,26 @@ Page {
                 }
                 SettingRow {
                     label: "Detected devices"
-                    description: settings.detectedDevices.length > 0
+                    description: settings.searchingDevices || settings.detectedDevices.length > 0
                         ? ""
                         : "No GPU found. GPUs are only detected once a model is installed; the CPU is always available"
 
-                    Column {
+                    ColumnLayout {
                         spacing: Theme.spaceXs
 
+                        AppText {
+                            objectName: "searchingDevices"
+                            Layout.alignment: Qt.AlignRight
+                            visible: settings.searchingDevices
+                            color: Theme.textTertiary
+                            text: "Searching…"
+                        }
                         Repeater {
                             model: settings.detectedDevices
 
                             AppText {
                                 required property var modelData
+                                Layout.alignment: Qt.AlignRight
                                 text: modelData.name + " (" + modelData.kind + ")"
                             }
                         }

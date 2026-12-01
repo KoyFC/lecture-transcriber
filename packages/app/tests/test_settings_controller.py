@@ -170,7 +170,9 @@ def test_an_optional_engine_is_offered_downloaded_and_removed(qt_app: QGuiApplic
 def test_the_detected_gpus_are_listed_by_name_and_kind(qt_app: QGuiApplication) -> None:
     core, settings = started()
     assert settings.detectedDevices == []  # nothing is known about the GPUs yet
+    assert settings.searchingDevices
     wait_until(lambda: settings.detectedDevices != [])
+    assert not settings.searchingDevices
     assert settings.detectedDevices == [{"name": "Intel Arc", "kind": "Integrated GPU"}]
     settings._gpus = [{"name": "RTX", "intel": False, "integrated": False}]  # pyright: ignore[reportPrivateUsage]
     assert settings.detectedDevices == [{"name": "RTX", "kind": "Dedicated GPU"}]

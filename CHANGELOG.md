@@ -19,7 +19,7 @@ All notable changes to Lecture Transcriber are written here, newest version firs
 - A Home page, the first one the window shows. It greets by the time of day and shows the latest recording, which opens on a click and shows "Transcribing now" while it is being transcribed, and a summary of the queue that opens the Queue page.
 - A recorder bar, always at the bottom of the window, on every page: the microphone (which can also be changed while recording, without a gap in the recording), the subject and a Record button; while recording, the time, the input level, the last words heard (a click opens the whole live text above the bar) and a Stop button. Recording moved here from the Recordings page, which keeps Import: what is imported goes to the subject being filtered on. The daemon switches the microphone in use when `settings.set` changes `microphone` during a recording.
 - A recording that is not transcribed yet (still waiting, being transcribed, left out of the queue or failed) opens with a banner saying its text is provisional: it is only what the live transcript showed while recording. The text is replaced by the final transcript, without reopening, when it is done.
-- Settings > Transcription > Detected devices lists the GPUs found, by name and kind (integrated or dedicated), or says why there are none: they are only detected once a model is installed.
+- Settings > Transcription > Detected devices lists the GPUs found, at the right, by name and kind (integrated or dedicated), says "Searching…" until the daemon has answered, or says why there are none: they are only detected once a model is installed.
 - While recording, a red border around the window, a "REC" indicator with the elapsed time in the status bar show on every page.
 
 ### Changed
