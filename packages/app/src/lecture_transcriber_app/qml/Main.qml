@@ -156,11 +156,10 @@ ApplicationWindow {
                     }
                     Item { Layout.fillHeight: true }
 
-                    // Shows while something is being transcribed; opens the Queue.
+                    // Always shown, also when the queue is empty; opens the Queue.
                     AbstractButton {
                         id: queueBlock
                         Layout.fillWidth: true
-                        visible: queue.active || queue.pending.length > 0
                         padding: Theme.spaceMd
                         onClicked: window.show("queue")
 

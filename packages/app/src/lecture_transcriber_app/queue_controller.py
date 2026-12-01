@@ -43,9 +43,9 @@ class QueueController(QObject):
     @Property(str, notify=changed)  # type: ignore[arg-type]
     def label(self) -> str:
         """For example ``Transcribing 1 / 3``: the one running, of all those since the queue
-        last was empty."""
+        last was empty; ``Queue empty`` when nothing runs or is left out."""
         if not self._items:
-            return f"{len(self._pending)} to transcribe"
+            return f"{len(self._pending)} to transcribe" if self._pending else "Queue empty"
         return f"Transcribing {self._done + 1} / {self._done + len(self._items)}"
 
     @Property(float, notify=changed)  # type: ignore[arg-type]

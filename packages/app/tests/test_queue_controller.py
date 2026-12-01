@@ -60,6 +60,7 @@ def test_it_follows_the_queue_and_the_progress_of_the_running_job(qt_app: QGuiAp
     core.start()
     wait_until(lambda: core.property("status") != "")
     assert not queue.active
+    assert queue.label == "Queue empty"
 
     core.call("three", {}, lambda _: None)
     wait_until(lambda: queue.progress == 0.5)
