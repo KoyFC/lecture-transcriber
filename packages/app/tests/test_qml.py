@@ -97,3 +97,10 @@ def test_a_menu_item_shows_its_icon_only_when_it_has_one(qt_app: QGuiApplication
     item.setProperty("glyph", "trash")
     assert icon.property("source").toString().endswith("trash.svg")
     assert warnings == []
+
+
+def test_the_deploy_spec_lists_every_qml_file() -> None:
+    spec = (QML.parents[2] / "pysidedeploy.spec").read_text()
+    listed = next(line for line in spec.splitlines() if line.startswith("qml_files = "))
+    found = {p.relative_to(QML).as_posix() for p in QML.rglob("*.qml")}
+    assert set(listed.removeprefix("qml_files = ").split(",")) == {f"qml/{f}" for f in found}
