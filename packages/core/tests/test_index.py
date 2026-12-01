@@ -188,9 +188,11 @@ def test_search_can_be_limited_to_a_subject(store: RecordingStore, index: Index)
     mine = _recording(store, "gato")
     mine.meta.subject = "s1"
     mine.save_meta()
-    _recording(store, "gato")
+    free = _recording(store, "gato")
     index.sync(store)
     assert len(index.search("gato")) == 2
+    assert [h.recording_id for h in index.search("gato", unassigned=True)] == [free.meta.id]
+    assert [m.id for m in index.recordings(unassigned=True)] == [free.meta.id]
     assert [h.recording_id for h in index.search("gato", "s1")] == [mine.meta.id]
     assert index.ids_with_subject("s1") == [mine.meta.id]
     assert [m.id for m in index.recordings("s1")] == [mine.meta.id]

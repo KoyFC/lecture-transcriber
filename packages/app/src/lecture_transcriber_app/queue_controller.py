@@ -5,6 +5,7 @@ from typing import Any
 from PySide6.QtCore import Property, QObject, Signal, Slot
 
 from lecture_transcriber_app.core_client import CoreClient
+from lecture_transcriber_app.models import recording_details
 
 
 class QueueController(QObject):
@@ -14,7 +15,7 @@ class QueueController(QObject):
         super().__init__(core)
         self._core = core
         self._items: list[dict[str, Any]] = []
-        self._pending: list[dict[str, str]] = []
+        self._pending: list[dict[str, Any]] = []
         self._done = 0
         self._progress = -1.0  # of the running one; negative while its length is unknown
         core.ready.connect(self.refresh)
@@ -23,13 +24,17 @@ class QueueController(QObject):
     @Property(list, notify=changed)  # type: ignore[arg-type]
     def items(self) -> list[dict[str, Any]]:
         """The running recording first, then the waiting ones in the order they will run, as
-        ``id``, ``title``, ``state`` (``running`` or ``waiting``) and ``progress``."""
-        return [{**item, "progress": self._progress_of(item)} for item in self._items]
+        ``id``, ``title``, ``state`` (``running`` or ``waiting``), ``progress`` and the
+        ``created``, ``duration`` and subject of the recording."""
+        return [
+            {**item, **recording_details(item), "progress": self._progress_of(item)}
+            for item in self._items
+        ]
 
     @Property(list, notify=changed)  # type: ignore[arg-type]
-    def pending(self) -> list[dict[str, str]]:
-        """The recordings left out of the queue, as ``id`` and ``title``."""
-        return self._pending
+    def pending(self) -> list[dict[str, Any]]:
+        """The recordings left out of the queue, with the same keys as ``items``."""
+        return [{**item, **recording_details(item)} for item in self._pending]
 
     @Property(bool, notify=changed)  # type: ignore[arg-type]
     def active(self) -> bool:
@@ -38,9 +43,9 @@ class QueueController(QObject):
     @Property(str, notify=changed)  # type: ignore[arg-type]
     def label(self) -> str:
         """For example ``Transcribing 1 / 3``: the one running, of all those since the queue
-        last was empty."""
+        last was empty; ``Queue empty`` when nothing runs or is left out."""
         if not self._items:
-            return f"{len(self._pending)} to transcribe"
+            return f"{len(self._pending)} to transcribe" if self._pending else "Queue empty"
         return f"Transcribing {self._done + 1} / {self._done + len(self._items)}"
 
     @Property(float, notify=changed)  # type: ignore[arg-type]

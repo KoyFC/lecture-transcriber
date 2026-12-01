@@ -10,6 +10,7 @@ All notable changes to Lecture Transcriber are written here, newest version firs
 ## vX.Y.Z
 
 ### Added
+- Right-clicking a recording opens a menu to rename it, change its subject, transcribe it (if it was left out of the queue or failed) or delete it, with a confirmation, for good. Clicking a recording that is not transcribed yet asks to add it to the queue instead of opening its empty transcript. The daemon answers `recording.rename` and `recording.delete`.
 - Settings > Appearance: the window follows the system light or dark mode, or is set to Light or Dark. It is saved as `appearance` in `settings.json` and the daemon's `settings.set` accepts it.
 - Settings > Device has a new `igpu` option for the integrated GPU: OpenVINO on it if it is an Intel one and OpenVINO is installed, else Vulkan. It is also accepted by `settings.set` and `--device`. The daemon's `devices.gpus` tells which GPUs are `integrated`, and Settings only offers `gpu` and `igpu` when the computer has such a GPU (a saved one is always shown).
 
@@ -18,6 +19,10 @@ All notable changes to Lecture Transcriber are written here, newest version firs
 - While recording, a red border around the window, a "REC" indicator with the elapsed time in the status bar and a red dot on Recordings in the sidebar show on every page.
 
 ### Changed
+- The Queue block at the bottom of the sidebar is always shown, saying "Queue empty" when there is nothing to transcribe, so the Queue page can always be opened.
+- Stopping a recording asks for its name and whether to transcribe it now. "Add to queue" queues it; "Keep for later" (or Esc) leaves it in "To transcribe" until it is added from the Queue page, from the context menu or by clicking it. Before, it was queued at once. The daemon's `record.stop` replies with the `id` and `title` and leaves the recording `pending`; a recording cut short by closing the app is still transcribed on the next start.
+- The Queue page shows the subject, date and length of every recording, so recordings with the same title can be told apart. The `pending` and `items` of the daemon's queue replies and `queue` events carry `created`, `duration_s`, `subject_name` and `subject_color`.
+- The subject filter of the Recordings page offers "All" (the default), "No subject" (only the recordings without a subject) and each subject, also when searching. The daemon's `recordings.list` and `search` accept `unassigned`.
 - The live transcript panel grows to fill the Recordings page while recording, with larger text.
 - `auto` and `gpu` no longer use an integrated GPU: `auto` uses a discrete GPU, else the CPU (with OpenVINO if that is an Intel one), and `gpu` fails if there is no discrete GPU. Settings > Extra engines says OpenVINO uses the GPU only with `igpu`.
 - The window follows the new design: a sidebar with Recordings, Subjects and Settings, a status bar, restyled pages, a recording card with a moving level meter and the live transcript, an Export menu for the transcript and a restyled setup wizard.
@@ -26,6 +31,8 @@ All notable changes to Lecture Transcriber are written here, newest version firs
 - The Package and Engine Binaries workflows skip Windows unless the repository variable `WINDOWS_BUILDS` is `true`, while Smart App Control blocks the unsigned engine (#6). Releases have no Windows installer or engines meanwhile.
 
 ### Fixed
+- The Record button says "Starting…" and is disabled until the recording has started, instead of giving no feedback.
+- The recording clock stops counting when Stop is pressed, instead of running until the recording is saved.
 - The progress bar sometimes filled from the right: after sliding while the length was unknown it kept the position where the slide stopped.
 - Recordings left as "Recording" or "Transcribing" after the app was killed or crashed stay that way forever: the daemon now repairs them when it starts and runs their transcription (or marks them "Failed" if there is no model to do it).
 - The recording clock showed a wrong time after switching pages while recording.

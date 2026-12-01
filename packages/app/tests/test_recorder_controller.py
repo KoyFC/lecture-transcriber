@@ -30,7 +30,7 @@ for line in sys.stdin:
         send(segment('other', 'No'))
     elif r['cmd'] == 'record.stop':
         send({'event': 'status', 'id': 'r1', 'status': 'transcribing'})
-        send({'id': r['id'], 'ok': True, 'result': None})
+        send({'id': r['id'], 'ok': True, 'result': {'id': 'r1', 'title': 'Recording'}})
         send({'event': 'progress', 'id': 'r1', 'stage': 'final', 'done': 5, 'total': 10})
     elif r['cmd'] == 'finish':
         send({'event': 'status', 'id': 'r1', 'status': 'done'})
@@ -55,17 +55,23 @@ def test_it_follows_a_recording_from_start_to_final_pass(qt_app: QGuiApplication
     recorder = RecorderController(core)
     core.start()
     recorder.start("Class", "")
+    assert recorder.starting  # shown at once, before the daemon has answered
+    recorder.start("Class", "")  # a second press while starting is ignored
     wait_until(lambda: recorder.liveText == "Hello ")  # the other recording's text is ignored
     assert recorder.recording
+    assert not recorder.starting
     assert recorder.startedAt != 0
     assert recorder.engineState == "ready"
     assert recorder.level == pytest.approx(0.5)
+    finished: list[tuple[str, str]] = []
+    recorder.finished.connect(lambda id_, title: finished.append((id_, title)))
     recorder.stop()
     assert recorder.stopping  # shown at once, before the daemon has answered
     wait_until(lambda: recorder.progress == pytest.approx(0.5))
     assert not recorder.recording
     assert not recorder.stopping
     assert recorder.startedAt == 0
+    assert finished == [("r1", "Recording")]
     assert recorder.transcribing
     assert recorder.level == 0.0
     core.call("finish", {}, lambda reply: None)
@@ -80,6 +86,7 @@ def test_a_refused_start_shows_the_reason(qt_app: QGuiApplication) -> None:
     core.start()
     recorder.start("fail", "")
     wait_until(lambda: recorder.message == "no model")
+    assert not recorder.starting
     assert recorder.startedAt == 0
     assert not recorder.recording
     core.shutdown()

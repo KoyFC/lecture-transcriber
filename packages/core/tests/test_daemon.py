@@ -146,12 +146,21 @@ def test_recording_needs_a_chosen_model(harness: Harness) -> None:
     assert "model" in reply["error"]
 
 
+def _stop_and_queue(harness: Harness) -> str:
+    recording_id = harness.call("record.stop")["result"]["id"]
+    assert harness.call("recording.retry", id=recording_id)["ok"] is True
+    return recording_id
+
+
 def test_record_then_stop_leaves_a_finished_transcript(harness: Harness) -> None:
     harness.call("settings.set", model="small", language="en", device="cpu")
     recording_id = harness.call("record.start", title="Class")["result"]["id"]
     assert harness.call("record.start")["ok"] is False  # one at a time
     harness.wait_for(lambda m: m.get("event") == "segment")
-    assert harness.call("record.stop")["ok"] is True
+    assert harness.call("record.stop")["result"] == {"id": recording_id, "title": "Class"}
+    assert harness.call("recording.get", id=recording_id)["result"]["meta"]["status"] == "pending"
+    assert harness.call("queue.list")["result"]["items"] == []
+    assert harness.call("recording.retry", id=recording_id)["ok"] is True
     harness.wait_for_status("done")
     result = harness.call("recording.get", id=recording_id)["result"]
     assert result["meta"]["status"] == "done"
@@ -206,10 +215,10 @@ def test_the_live_text_can_use_a_faster_model_than_the_final_pass(
     harness.call("settings.set", model="small", live_model="tiny", device="cpu")
     harness.call("record.start")
     harness.wait_for(lambda m: m.get("event") == "segment")
-    harness.call("record.stop")
+    _stop_and_queue(harness)
     harness.wait_for_status("done")
 
-    assert prepared == ["small", "tiny"]  # the final pass reuses the first launch
+    assert prepared == ["small", "tiny", "small"]  # the final pass launches when it is queued
 
 
 def test_a_recording_is_listed_as_soon_as_it_starts_and_can_be_searched_when_done(
@@ -220,7 +229,7 @@ def test_a_recording_is_listed_as_soon_as_it_starts_and_can_be_searched_when_don
     listed = harness.call("recordings.list")["result"]
     assert [(r["id"], r["status"]) for r in listed] == [(recording_id, "recording")]
     harness.wait_for(lambda m: m.get("event") == "segment")
-    harness.call("record.stop")
+    _stop_and_queue(harness)
     harness.wait_for_status("done")
     text = harness.call("recording.get", id=recording_id)["result"]["segments"][0]["text"]
     word = text.split()[0].strip(".,").lower()
@@ -307,6 +316,8 @@ def test_the_list_can_be_filtered_and_colors_turned_off(harness: Harness, audio_
     assert len(harness.call("recordings.list")["result"]) == 2
     [only] = harness.call("recordings.list", subject=subject["id"])["result"]
     assert only["subject"] == subject["id"]
+    [free] = harness.call("recordings.list", unassigned=True)["result"]
+    assert free["subject"] is None
     harness.call("settings.set", subject_colors=False)
     [plain] = harness.call("recordings.list", subject=subject["id"])["result"]
     assert (plain["subject_name"], plain["subject_color"]) == ("Physics", None)
@@ -327,6 +338,8 @@ def test_search_finds_transcribed_words_and_can_be_limited_to_a_subject(
     assert len(everywhere) >= 2
     limited = harness.call("search", query=word, subject=subject["id"])["result"]
     assert {hit["id"] for hit in limited} == {mine}
+    unassigned = harness.call("search", query=word, unassigned=True)["result"]
+    assert mine not in {hit["id"] for hit in unassigned}
     assert limited[0]["subject_color"] == "#112233"
     assert "\x02" in limited[0]["text"]
     assert harness.call("search", query="  ")["result"] == []
@@ -336,7 +349,7 @@ def test_export_writes_the_transcript(harness: Harness, tmp_path: Path) -> None:
     harness.call("settings.set", model="small", language="en", device="cpu")
     recording_id = harness.call("record.start")["result"]["id"]
     harness.wait_for(lambda m: m.get("event") == "segment")
-    harness.call("record.stop")
+    _stop_and_queue(harness)
     harness.wait_for_status("done")
     target = tmp_path / "out.srt"
     assert harness.call("export", id=recording_id, format="srt", path=str(target))["ok"] is True
@@ -365,6 +378,24 @@ def test_shutdown_saves_the_recording_in_progress(harness: Harness) -> None:
     recording = harness.daemon._recordings.get(recording_id)  # pyright: ignore[reportPrivateUsage]
     assert isinstance(recording, Recording)
     assert recording.wav_path.stat().st_size > 44
+
+
+def test_a_recording_cut_short_by_closing_the_app_is_transcribed_on_the_next_start(
+    tmp_path: Path, audio_file: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(DATA_DIR_ENV, str(tmp_path / "data"))
+    first = Harness(tmp_path, audio_file)
+    first.call("settings.set", model="small", language="en", device="cpu")
+    recording_id = first.call("record.start")["result"]["id"]
+    first.wait_for(lambda m: m.get("event") == "segment")
+    first.daemon.shutdown()
+
+    second = Harness(tmp_path, audio_file)
+    try:
+        second.wait_for_status("done")
+        assert second.call("recording.get", id=recording_id)["result"]["meta"]["status"] == "done"
+    finally:
+        second.daemon.shutdown()
 
 
 def test_the_process_answers_over_standard_streams(tmp_path: Path) -> None:
@@ -398,8 +429,8 @@ def test_a_waiting_recording_can_be_left_out_of_the_queue_and_queued_again(
     harness.call("settings.set", model="small", device="cpu")
     ids = []
     for _ in range(2):
-        ids.append(harness.call("record.start")["result"]["id"])
-        harness.call("record.stop")
+        harness.call("record.start")
+        ids.append(_stop_and_queue(harness))
     first, second = ids
     running = harness.call("queue.list")["result"]
     assert [(i["id"], i["state"]) for i in running["items"]] == [
@@ -411,7 +442,10 @@ def test_a_waiting_recording_can_be_left_out_of_the_queue_and_queued_again(
     assert harness.call("queue.remove", id=second)["ok"] is True
     state = harness.call("queue.list")["result"]
     assert [i["id"] for i in state["items"]] == [first]
-    assert state["pending"] == [{"id": second, "title": "Recording"}]
+    [left_out] = state["pending"]
+    assert (left_out["id"], left_out["title"]) == (second, "Recording")
+    assert {"created", "duration_s", "subject_name", "subject_color"} <= left_out.keys()
+    assert {"created", "duration_s"} <= state["items"][0].keys()
     assert harness.call("recording.get", id=second)["result"]["meta"]["status"] == "pending"
 
     assert harness.call("recording.retry", id=second)["ok"] is True
@@ -437,3 +471,83 @@ def test_a_recording_left_out_of_the_queue_stays_out_when_the_daemon_restarts(
 
     assert state["items"] == []
     assert [p["id"] for p in state["pending"]] == [left_out.meta.id]
+
+
+def _hold_final_passes(monkeypatch: pytest.MonkeyPatch) -> threading.Event:
+    gate = threading.Event()
+
+    def slow_final_pass(recording: Recording, make: Any, language: str, emit: Any) -> None:
+        gate.wait(10)
+        recording.meta.status = "done"
+        recording.save_meta()
+
+    monkeypatch.setattr("lecture_transcriber_core.daemon.final_pass", slow_final_pass)
+    return gate
+
+
+def _record_twice(harness: Harness) -> tuple[str, str]:
+    harness.call("settings.set", model="small", device="cpu")
+    ids: list[str] = []
+    for _ in range(2):
+        harness.call("record.start")
+        ids.append(_stop_and_queue(harness))
+    first, second = ids
+    return first, second
+
+
+def test_a_recording_can_be_renamed_also_while_it_waits(
+    harness: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gate = _hold_final_passes(monkeypatch)
+    _first, second = _record_twice(harness)
+    assert harness.call("recording.rename", id=second, title="  ")["ok"] is False
+    assert harness.call("recording.rename", id=second, title=" Physics ")["ok"] is True
+    titles = {i["id"]: i["title"] for i in harness.call("queue.list")["result"]["items"]}
+    assert titles[second] == "Physics"
+    gate.set()
+    harness.wait_for_status("done")
+    harness.wait_for_status("done")
+    listed = {r["id"]: r["title"] for r in harness.call("recordings.list")["result"]}
+    assert listed[second] == "Physics"  # the final pass did not bring back the old title
+
+
+def test_a_waiting_recording_is_deleted_and_leaves_the_queue(
+    harness: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gate = _hold_final_passes(monkeypatch)
+    first, second = _record_twice(harness)
+    assert harness.call("recording.delete", id=first)["ok"] is False  # it is transcribing
+    assert harness.call("recording.delete", id=second)["ok"] is True
+    assert [i["id"] for i in harness.call("queue.list")["result"]["items"]] == [first]
+    assert [r["id"] for r in harness.call("recordings.list")["result"]] == [first]
+    gate.set()
+    harness.wait_for_status("done")
+
+
+def test_the_recording_in_progress_cannot_be_deleted_but_the_previous_one_can(
+    harness: Harness, audio_file: Path
+) -> None:
+    harness.call("settings.set", model="small", language="en", device="cpu")
+    old = harness.call("import", path=str(audio_file))["result"]["id"]
+    harness.wait_for_status("done")
+    live = harness.call("record.start")["result"]["id"]
+    assert harness.call("recording.delete", id=live)["ok"] is False
+    assert harness.call("recording.delete", id=old)["ok"] is True
+    _stop_and_queue(harness)
+    harness.wait_for_status("done")
+    assert [r["id"] for r in harness.call("recordings.list")["result"]] == [live]
+
+
+def test_deleting_a_recording_removes_its_files_and_search_hits(
+    harness: Harness, audio_file: Path
+) -> None:
+    harness.call("settings.set", model="small", language="en", device="cpu")
+    recording = harness.call("import", path=str(audio_file))["result"]["id"]
+    harness.wait_for_status("done")
+    text = harness.call("recording.get", id=recording)["result"]["segments"][0]["text"]
+    word = text.split()[0].strip(".,")
+    assert harness.call("search", query=word)["result"]
+    assert harness.call("recording.delete", id=recording)["ok"] is True
+    assert harness.call("recordings.list")["result"] == []
+    assert harness.call("search", query=word)["result"] == []
+    assert not (harness.daemon._recordings._root / recording).exists()  # pyright: ignore[reportPrivateUsage]

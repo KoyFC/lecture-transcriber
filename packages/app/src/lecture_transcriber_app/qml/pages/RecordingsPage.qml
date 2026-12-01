@@ -18,11 +18,25 @@ Page {
     }
     title: "Recordings"
 
+    property var chosen: ({ id: "", title: "", status: "", subjectId: "" })  // the recording the menu opened on
+
+    function showMenu(id, title, status, subjectId) {
+        chosen = { id: id, title: title, status: status, subjectId: subjectId }
+        menu.popup()
+    }
+
+    Connections {
+        target: actions
+        function onRecordingsChanged() {
+            page.runSearch()
+        }
+    }
+
     Connections {
         target: subjects
         function onChanged() {
             // The subject being filtered on was deleted.
-            if (page.filterId !== "" && !subjects.items.some(s => s.id === page.filterId)) {
+            if (page.filterId !== "" && page.filterId !== "__none__" && !subjects.items.some(s => s.id === page.filterId)) {
                 page.filterId = ""
                 recordings.setFilter("")
             }
@@ -57,9 +71,9 @@ Page {
                 onClicked: importDialog.open()
             }
             AppButton {
-                enabled: !recorder.stopping
+                enabled: !recorder.stopping && !recorder.starting
                 kind: recorder.recording ? "danger" : "record"
-                text: recorder.stopping ? "Stopping…" : recorder.recording ? "Stop" : "Record"
+                text: recorder.stopping ? "Stopping…" : recorder.starting ? "Starting…" : recorder.recording ? "Stop" : "Record"
                 icon.source: recorder.recording ? "" : Theme.icon("mic")
                 onClicked: recorder.recording ? recorder.stop() : recorder.start("Recording", page.subjectId)
             }
@@ -101,7 +115,8 @@ Page {
                 onTextChanged: page.runSearch()
             }
             SubjectBox {
-                emptyName: "All subjects"
+                emptyName: "All"
+                withUnassigned: true
                 subjectId: page.filterId
                 onPicked: id => {
                     page.filterId = id
@@ -198,7 +213,19 @@ Page {
                     rightPadding: Theme.spaceLg
                     topPadding: Theme.spaceMd
                     bottomPadding: Theme.spaceMd
-                    onClicked: page.opened(model.id, -1)
+                    onClicked: {
+                        if (model.status === "pending") {
+                            page.chosen = { id: model.id, title: model.title, status: model.status, subjectId: model.subjectId }
+                            confirmQueue.open()
+                        } else {
+                            page.opened(model.id, -1)
+                        }
+                    }
+
+                    TapHandler {
+                        acceptedButtons: Qt.RightButton
+                        onTapped: page.showMenu(model.id, model.title, model.status, model.subjectId)
+                    }
 
                     background: Rectangle {
                         radius: Theme.radiusMd
@@ -293,6 +320,81 @@ Page {
                 }
             }
         }
+    }
+
+    AppMenu {
+        id: menu
+
+        AppMenuItem {
+            text: "Rename…"
+            onTriggered: {
+                renameField.text = page.chosen.title
+                renameDialog.open()
+            }
+        }
+        AppMenuItem {
+            text: "Change subject…"
+            onTriggered: {
+                subjectPicker.subjectId = page.chosen.subjectId
+                subjectDialog.open()
+            }
+        }
+        AppMenuItem {
+            text: "Transcribe"
+            visible: page.chosen.status === "pending" || page.chosen.status === "failed"
+            height: visible ? implicitHeight : 0
+            onTriggered: queue.add(page.chosen.id)
+        }
+        AppMenuItem {
+            text: "Delete…"
+            enabled: page.chosen.status !== "recording" && page.chosen.status !== "transcribing"
+            onTriggered: confirmRemove.open()
+        }
+    }
+
+    AppDialog {
+        id: renameDialog
+        title: "Rename recording"
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        onOpened: {
+            renameField.forceActiveFocus()
+            renameField.selectAll()
+        }
+        onAccepted: if (renameField.text.trim() !== "") actions.renameRecording(page.chosen.id, renameField.text)
+
+        AppTextField {
+            id: renameField
+            width: parent.width
+            onAccepted: renameDialog.accept()
+        }
+    }
+
+    AppDialog {
+        id: subjectDialog
+        title: "Change subject"
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        onAccepted: actions.setRecordingSubject(page.chosen.id, subjectPicker.subjectId)
+
+        SubjectBox {
+            id: subjectPicker
+            width: parent.width
+            onPicked: id => subjectPicker.subjectId = id
+        }
+    }
+
+    ConfirmDialog {
+        id: confirmRemove
+        title: "Delete " + page.chosen.title + "?"
+        message: "The recording and its transcript are deleted for good."
+        destructive: true
+        onConfirmed: actions.deleteRecording(page.chosen.id)
+    }
+
+    ConfirmDialog {
+        id: confirmQueue
+        title: "Not transcribed yet"
+        message: "This recording has not been transcribed. Add it to the queue?"
+        onConfirmed: queue.add(page.chosen.id)
     }
 
     FileDialog {

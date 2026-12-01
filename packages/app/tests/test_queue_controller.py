@@ -17,9 +17,11 @@ SCRIPT = """
 import sys, json
 def send(message):
     print(json.dumps(message), flush=True)
+DETAILS = {'created': '2026-12-01T09:30:00', 'duration_s': 65.0,
+           'subject_name': 'Physics', 'subject_color': '#112233'}
 def queue(done, *items):
     send({'event': 'queue', 'done': done, 'pending': [],
-          'items': [{'id': i, 'title': i.upper(), 'state': s} for i, s in items]})
+          'items': [{'id': i, 'title': i.upper(), 'state': s, **DETAILS} for i, s in items]})
 for line in sys.stdin:
     r = json.loads(line)
     if r['cmd'] == 'queue.list':
@@ -32,7 +34,8 @@ for line in sys.stdin:
     elif r['cmd'] == 'second':
         queue(1, ('c', 'running'), ('b', 'waiting'))
     elif r['cmd'] == 'left_out':
-        send({'event': 'queue', 'done': 0, 'items': [], 'pending': [{'id': 'p', 'title': 'P'}]})
+        send({'event': 'queue', 'done': 0, 'items': [],
+              'pending': [{'id': 'p', 'title': 'P', **DETAILS}]})
     elif r['cmd'] == 'empty':
         queue(0)
 """
@@ -57,6 +60,7 @@ def test_it_follows_the_queue_and_the_progress_of_the_running_job(qt_app: QGuiAp
     core.start()
     wait_until(lambda: core.property("status") != "")
     assert not queue.active
+    assert queue.label == "Queue empty"
 
     core.call("three", {}, lambda _: None)
     wait_until(lambda: queue.progress == 0.5)
@@ -74,6 +78,10 @@ def test_it_follows_the_queue_and_the_progress_of_the_running_job(qt_app: QGuiAp
 
     core.call("left_out", {}, lambda _: None)
     wait_until(lambda: not queue.active)
-    assert cast(Any, queue).pending == [{"id": "p", "title": "P"}]
+    [left_out] = cast(Any, queue).pending
+    assert (left_out["id"], left_out["title"]) == ("p", "P")
+    assert left_out["created"] == "2026-12-01 09:30"
+    assert left_out["duration"] == "0:01:05"
+    assert (left_out["subjectName"], left_out["subjectColor"]) == ("Physics", "#112233")
     assert queue.label == "1 to transcribe"
     core.shutdown()

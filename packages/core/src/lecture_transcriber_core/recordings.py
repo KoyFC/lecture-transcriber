@@ -6,6 +6,7 @@ afterwards), ``live.jsonl`` (what the live transcription produced, one chunk per
 """
 
 import json
+import shutil
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -146,6 +147,9 @@ class RecordingStore:
 
     def get(self, recording_id: str) -> Recording:
         return Recording(self._root / recording_id)
+
+    def delete(self, recording_id: str) -> None:
+        shutil.rmtree(self._root / recording_id)
 
     def recordings(self) -> list[Recording]:
         """Return every recording, newest first; folders without a valid description are skipped."""

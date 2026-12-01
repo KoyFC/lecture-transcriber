@@ -19,13 +19,15 @@ def context_objects(core: CoreClient) -> dict[str, QObject]:
     subjects = SubjectsController(core)
     subjects.changed.connect(recordings.refresh)
     transcript.subjectChanged.connect(recordings.refresh)
+    actions = Actions(core)
+    actions.recordingsChanged.connect(recordings.refresh)
     return {
         "core": core,
         "recordings": recordings,
         "transcript": transcript,
         "subjects": subjects,
         "search": SearchModel(core),
-        "actions": Actions(core),
+        "actions": actions,
         "recorder": RecorderController(core),
         "queue": QueueController(core),
         "settings": SettingsController(core),

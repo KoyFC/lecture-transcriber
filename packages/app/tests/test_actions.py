@@ -84,3 +84,25 @@ def test_a_refused_import_shows_the_reason(qt_app: QGuiApplication, tmp_path: Pa
     actions.importFile(QUrl.fromLocalFile(str(tmp_path / "lecture.mp3")), "")
     wait_until(lambda: actions.message == "not installed")
     core.shutdown()
+
+
+def test_editing_a_recording_sends_the_command_and_tells_the_lists_to_reload(
+    qt_app: QGuiApplication, tmp_path: Path
+) -> None:
+    requests = tmp_path / "requests"
+    core = CoreClient([sys.executable, "-c", SCRIPT, str(requests)])
+    actions = Actions(core)
+    changed: list[bool] = []
+    actions.recordingsChanged.connect(lambda: changed.append(True))
+    core.start()
+    actions.renameRecording("r1", "Physics")
+    actions.setRecordingSubject("r1", "")
+    actions.deleteRecording("r1")
+    wait_until(lambda: len(changed) == 3)
+    sent = [json.loads(line) for line in requests.read_text().splitlines()[1:]]
+    assert [(r["cmd"], r["args"]) for r in sent] == [
+        ("recording.rename", {"id": "r1", "title": "Physics"}),
+        ("recording.set_subject", {"id": "r1", "subject": None}),
+        ("recording.delete", {"id": "r1"}),
+    ]
+    core.shutdown()

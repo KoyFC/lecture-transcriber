@@ -18,33 +18,13 @@ Page {
         onAccepted: actions.exportTranscript(transcript.recordingId, selectedFile)
     }
 
-    Menu {
+    AppMenu {
         id: exportMenu
-        padding: Theme.spaceXs
 
-        background: Rectangle {
-            implicitWidth: 200
-            radius: Theme.radiusMd
-            color: Theme.bgApp
-            border.color: Theme.borderDefault
-        }
-
-        component FormatItem: MenuItem {
-            id: item
+        component FormatItem: AppMenuItem {
             required property string suffix
             required property int filter
 
-            implicitHeight: Theme.controlHeight
-            leftPadding: Theme.spaceMd
-            rightPadding: Theme.spaceMd
-            background: Rectangle {
-                radius: Theme.radiusSm
-                color: item.highlighted ? Theme.bgSurfaceHover : "transparent"
-            }
-            contentItem: AppText {
-                text: item.text
-                verticalAlignment: Text.AlignVCenter
-            }
             onTriggered: {
                 exportDialog.defaultSuffix = suffix
                 exportDialog.selectedNameFilter.index = filter

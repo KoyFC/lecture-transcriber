@@ -8,41 +8,14 @@ Page {
     title: "Subjects"
     Component.onCompleted: subjects.refresh()
 
-    Dialog {
+    ConfirmDialog {
         id: confirmDelete
         property string subjectId: ""
         property string subjectName: ""
         title: "Delete " + subjectName + "?"
-        anchors.centerIn: Overlay.overlay
-        modal: true
-        standardButtons: Dialog.Yes | Dialog.No
-        onAccepted: subjects.remove(subjectId)
-
-        Overlay.modal: Rectangle { color: Theme.scrim }
-        background: Rectangle {
-            color: Theme.bgApp
-            radius: Theme.radiusLg
-            border.color: Theme.borderDefault
-        }
-        header: AppText {
-            padding: Theme.spaceXl
-            bottomPadding: 0
-            role: "heading"
-            text: confirmDelete.title
-        }
-        footer: DialogButtonBox {
-            padding: Theme.spaceXl
-            spacing: Theme.spaceSm
-            background: null
-            delegate: AppButton {
-                kind: DialogButtonBox.buttonRole === DialogButtonBox.YesRole ? "danger" : "secondary"
-            }
-        }
-        AppText {
-            padding: Theme.spaceXl
-            color: Theme.textSecondary
-            text: "Its recordings are kept, without a subject."
-        }
+        message: "Its recordings are kept, without a subject."
+        destructive: true
+        onConfirmed: subjects.remove(subjectId)
     }
 
     ColumnLayout {

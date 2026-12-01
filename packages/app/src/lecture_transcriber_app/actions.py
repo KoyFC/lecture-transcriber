@@ -11,6 +11,7 @@ from lecture_transcriber_core.export import FORMATS
 
 class Actions(QObject):
     messageChanged = Signal()
+    recordingsChanged = Signal()  # a recording was renamed, deleted or given another subject
 
     def __init__(self, core: CoreClient) -> None:
         super().__init__(core)
@@ -24,6 +25,24 @@ class Actions(QObject):
     def _show(self, reply: dict[str, Any]) -> None:
         self._message = "" if reply["ok"] else reply["error"]
         self.messageChanged.emit()
+
+    def _show_edit(self, reply: dict[str, Any]) -> None:
+        self._show(reply)
+        self.recordingsChanged.emit()
+
+    @Slot(str, str)
+    def renameRecording(self, recording_id: str, title: str) -> None:
+        self._core.call("recording.rename", {"id": recording_id, "title": title}, self._show_edit)
+
+    @Slot(str)
+    def deleteRecording(self, recording_id: str) -> None:
+        self._core.call("recording.delete", {"id": recording_id}, self._show_edit)
+
+    @Slot(str, str)
+    def setRecordingSubject(self, recording_id: str, subject: str) -> None:
+        """Give the recording the subject with this id, or none if ``subject`` is empty."""
+        args = {"id": recording_id, "subject": subject or None}
+        self._core.call("recording.set_subject", args, self._show_edit)
 
     @Slot(QUrl, str)
     def importFile(self, url: QUrl, subject: str) -> None:

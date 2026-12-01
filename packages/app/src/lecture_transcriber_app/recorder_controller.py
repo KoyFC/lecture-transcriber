@@ -12,11 +12,13 @@ _QUIET_DB = 60  # the level bar is empty at -60 dB and full at 0 dB
 
 class RecorderController(QObject):
     changed = Signal()
+    finished = Signal(str, str)  # the id and title of a recording that was saved
 
     def __init__(self, core: CoreClient) -> None:
         super().__init__(core)
         self._core = core
         self._recording = False
+        self._starting = False  # start was pressed and the daemon has not answered yet
         self._stopping = False  # stop was pressed and the daemon has not finished the recording
         self._transcribing = False  # the final pass of the recording is running or waiting
         self._waiting = False  # ...and it is still waiting for its turn
@@ -32,6 +34,10 @@ class RecorderController(QObject):
     @Property(bool, notify=changed)  # type: ignore[arg-type]
     def recording(self) -> bool:
         return self._recording
+
+    @Property(bool, notify=changed)  # type: ignore[arg-type]
+    def starting(self) -> bool:
+        return self._starting
 
     @Property(bool, notify=changed)  # type: ignore[arg-type]
     def stopping(self) -> bool:
@@ -72,6 +78,10 @@ class RecorderController(QObject):
     @Slot(str, str)
     def start(self, title: str, subject: str) -> None:
         """Start recording; ``subject`` is a subject id, or empty for none."""
+        if self._starting or self._recording:
+            return
+        self._starting = True
+        self.changed.emit()
         args = {"title": title, **({"subject": subject} if subject else {})}
         self._core.call("record.start", args, self._on_started)
 
@@ -84,6 +94,7 @@ class RecorderController(QObject):
         self._core.call("record.stop", {}, self._on_stopped)
 
     def _on_started(self, reply: dict[str, Any]) -> None:
+        self._starting = False
         if reply["ok"]:
             self._recording_id = reply["result"]["id"]
             self._recording, self._live_text, self._message = True, "", ""
@@ -97,6 +108,8 @@ class RecorderController(QObject):
         self._started_at = 0.0
         self._message = "" if reply["ok"] else reply["error"]
         self.changed.emit()
+        if reply["ok"]:
+            self.finished.emit(reply["result"]["id"], reply["result"]["title"])
 
     def _on_event(self, event: dict[str, Any]) -> None:
         match event["event"]:
