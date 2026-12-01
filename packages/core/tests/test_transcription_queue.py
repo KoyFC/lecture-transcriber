@@ -11,13 +11,13 @@ from lecture_transcriber_core.transcription_queue import Job, State, Transcripti
 class Queue:
     """A queue whose jobs wait for ``release`` so that a test decides when each one ends."""
 
-    def __init__(self, tmp_path: Path) -> None:
+    def __init__(self, tmp_path: Path, newest_first: bool = False) -> None:
         self.store = RecordingStore(tmp_path)
         self.states: list[State] = []
         self.ran: list[str] = []
         self.gates: dict[str, threading.Event] = {}
         self.started = threading.Semaphore(0)
-        self.queue = TranscriptionQueue(self.states.append)
+        self.queue = TranscriptionQueue(self.states.append, newest_first)
 
     def add(self, title: str) -> None:
         recording = self.store.create(title, "mic")
@@ -49,24 +49,48 @@ def queue(tmp_path: Path) -> Queue:
     return Queue(tmp_path)
 
 
+@pytest.fixture
+def newest_queue(tmp_path: Path) -> Queue:
+    return Queue(tmp_path, newest_first=True)
+
+
 def titles(state: State) -> list[tuple[Any, Any]]:
     return [(item["title"], item["state"]) for item in state["items"]]
 
 
-def test_the_newest_waiting_job_runs_next_and_the_running_one_is_never_interrupted(
-    queue: Queue,
+@pytest.mark.parametrize(
+    ("newest_first", "waiting", "ran"),
+    [(False, ["b", "c"], ["a", "b", "c"]), (True, ["c", "b"], ["a", "c", "b"])],
+)
+def test_a_new_job_goes_where_the_order_says_and_the_running_one_is_never_interrupted(
+    tmp_path: Path, newest_first: bool, waiting: list[str], ran: list[str]
 ) -> None:
+    queue = Queue(tmp_path, newest_first)
     queue.add("a")
     queue.wait_started()
     queue.add("b")
     queue.add("c")
-    assert titles(queue.queue.state()) == [("a", "running"), ("c", "waiting"), ("b", "waiting")]
+    assert titles(queue.queue.state()) == [("a", "running"), *[(t, "waiting") for t in waiting]]
 
     for title in "abc":
         queue.release(title)
     queue.wait_idle()
 
-    assert queue.ran == ["a", "c", "b"]
+    assert queue.ran == ran
+
+
+def test_changing_the_order_only_affects_the_jobs_added_afterwards(queue: Queue) -> None:
+    queue.add("a")
+    queue.wait_started()
+    queue.add("b")
+    queue.add("c")
+    queue.queue.newest_first = True
+    queue.add("d")
+    assert [t for t, _ in titles(queue.queue.state())] == ["a", "d", "b", "c"]
+
+    for title in "abcd":
+        queue.release(title)
+    queue.wait_idle()
 
 
 def test_a_recording_that_is_already_queued_or_running_cannot_be_queued_again(
@@ -103,7 +127,8 @@ def test_the_count_of_finished_jobs_restarts_when_the_queue_empties(queue: Queue
     queue.wait_idle()
 
 
-def test_a_waiting_job_can_be_moved_but_the_running_one_cannot(queue: Queue) -> None:
+def test_a_waiting_job_can_be_moved_but_the_running_one_cannot(newest_queue: Queue) -> None:
+    queue = newest_queue
     for title in "abcd":
         queue.add(title)
         if title == "a":

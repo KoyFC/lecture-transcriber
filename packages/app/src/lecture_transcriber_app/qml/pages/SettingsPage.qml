@@ -107,6 +107,18 @@ Page {
                     }
                 }
                 SettingRow {
+                    label: "Transcription order"
+                    description: "Which waiting recording is transcribed next. You can still drag the waiting ones in the Queue page"
+                    AppComboBox {
+                        width: 320
+                        model: settings.queueOrders
+                        textRole: "label"
+                        valueRole: "name"
+                        currentIndex: Math.max(0, indexOfValue(settings.values.queue_order))
+                        onActivated: index => settings.choose("queue_order", model[index].name)
+                    }
+                }
+                SettingRow {
                     label: "Detected devices"
                     description: settings.detectedDevices.length > 0
                         ? ""

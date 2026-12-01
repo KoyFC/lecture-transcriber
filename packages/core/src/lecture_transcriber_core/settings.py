@@ -9,6 +9,7 @@ from lecture_transcriber_core.files import write_json_atomically
 from lecture_transcriber_core.paths import data_dir
 
 APPEARANCES = ("system", "light", "dark")
+QUEUE_ORDERS = ("oldest_first", "newest_first")
 
 
 @dataclass(slots=True)
@@ -20,9 +21,10 @@ class Settings:
     device: str = "auto"  # one of DEVICES
     subject_colors: bool = True
     appearance: str = "system"  # one of APPEARANCES
+    queue_order: str = "oldest_first"  # one of QUEUE_ORDERS: which waiting transcription runs next
 
     def update(self, changes: dict[str, Any]) -> None:
-        """Apply ``changes``; raises ``ValueError`` for an unknown setting, device or appearance."""
+        """Apply ``changes``; raises ``ValueError`` for an unknown setting or a value not allowed."""
         unknown = set(changes) - {f.name for f in fields(self)}
         if unknown:
             raise ValueError(f"unknown settings: {', '.join(sorted(unknown))}")
@@ -30,6 +32,8 @@ class Settings:
             raise ValueError(f"device must be one of {', '.join(DEVICES)}")
         if changes.get("appearance", self.appearance) not in APPEARANCES:
             raise ValueError(f"appearance must be one of {', '.join(APPEARANCES)}")
+        if changes.get("queue_order", self.queue_order) not in QUEUE_ORDERS:
+            raise ValueError(f"queue_order must be one of {', '.join(QUEUE_ORDERS)}")
         for name, value in changes.items():
             setattr(self, name, value)
 

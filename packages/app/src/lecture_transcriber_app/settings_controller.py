@@ -8,6 +8,10 @@ from lecture_transcriber_app.core_client import CoreClient
 
 _MEGABYTE = 1024 * 1024
 LANGUAGES = ["auto", "en", "es", "fr", "de", "it", "pt"]
+QUEUE_ORDER_LABELS = [
+    {"name": "oldest_first", "label": "Oldest first (first in the queue, first transcribed)"},
+    {"name": "newest_first", "label": "Newest first (the latest one goes first)"},
+]
 
 
 class SettingsController(QObject):
@@ -73,6 +77,10 @@ class SettingsController(QObject):
             )
             if offered or device == chosen
         ]
+
+    @Property(list, constant=True)  # type: ignore[arg-type]
+    def queueOrders(self) -> list[dict[str, str]]:
+        return QUEUE_ORDER_LABELS
 
     @Property(list, notify=changed)  # type: ignore[arg-type]
     def detectedDevices(self) -> list[dict[str, str]]:

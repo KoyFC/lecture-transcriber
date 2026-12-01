@@ -21,11 +21,20 @@ def test_defaults_when_nothing_was_saved() -> None:
     )
     assert settings.appearance == "system"
     assert settings.live_model is None
+    assert settings.queue_order == "oldest_first"
 
 
 def test_settings_survive_a_restart() -> None:
     settings = Settings()
-    settings.update({"language": "es", "model": "small", "device": "gpu", "appearance": "dark"})
+    settings.update(
+        {
+            "language": "es",
+            "model": "small",
+            "device": "gpu",
+            "appearance": "dark",
+            "queue_order": "newest_first",
+        }
+    )
     settings.save()
     assert Settings.load() == settings
 
@@ -43,4 +52,11 @@ def test_a_bad_appearance_is_refused() -> None:
     settings = Settings()
     with pytest.raises(ValueError, match="appearance must be one of system, light, dark"):
         settings.update({"appearance": "blue"})
+    assert settings == Settings()
+
+
+def test_a_bad_queue_order_is_refused() -> None:
+    settings = Settings()
+    with pytest.raises(ValueError, match="queue_order must be one of oldest_first, newest_first"):
+        settings.update({"queue_order": "random"})
     assert settings == Settings()

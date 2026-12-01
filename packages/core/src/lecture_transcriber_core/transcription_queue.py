@@ -1,4 +1,4 @@
-"""The transcriptions waiting for their turn: one runs at a time, the newest waiting one next."""
+"""The transcriptions waiting for their turn: one runs at a time, in the order the user chose."""
 
 import threading
 from collections.abc import Callable
@@ -9,7 +9,7 @@ from lecture_transcriber_core.recordings import Recording
 
 State = dict[str, Any]
 """What ``TranscriptionQueue`` reports: ``done`` jobs finished since it last was empty, and the
-``items`` still to do, the running one first and then the waiting ones, newest first."""
+``items`` still to do, the running one first and then the waiting ones in the order they run."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -21,13 +21,15 @@ class Job:
 class TranscriptionQueue:
     """Runs jobs one after another on a thread of its own.
 
-    A job that has started is never interrupted: the newest recording only goes before the
-    ones that are still waiting. ``on_change`` gets the new state, with the queue locked, each
-    time a job is added, starts or ends.
+    A job that has started is never interrupted. A job that is added goes after the waiting ones,
+    or before them if ``newest_first``; that only decides where it starts, the waiting ones can
+    still be moved. ``on_change`` gets the new state, with the queue locked, each time a job is
+    added, starts or ends.
     """
 
-    def __init__(self, on_change: Callable[[State], None]) -> None:
+    def __init__(self, on_change: Callable[[State], None], newest_first: bool = False) -> None:
         self._on_change = on_change
+        self.newest_first = newest_first
         self._lock = threading.Lock()
         self._waiting: list[Job] = []  # the next job to run is the last
         self._running: Job | None = None
@@ -40,7 +42,10 @@ class TranscriptionQueue:
             queued = [*self._waiting, *([self._running] if self._running else [])]
             if any(j.recording.meta.id == job.recording.meta.id for j in queued):
                 raise ValueError(f"{job.recording.meta.title} is already waiting to be transcribed")
-            self._waiting.append(job)
+            if self.newest_first:
+                self._waiting.append(job)
+            else:
+                self._waiting.insert(0, job)
             if not self._worker_alive:
                 self._worker_alive = True
                 threading.Thread(target=self._work, daemon=True).start()

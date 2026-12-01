@@ -11,7 +11,7 @@ from PySide6.QtCore import QCoreApplication
 from PySide6.QtGui import QGuiApplication
 
 from lecture_transcriber_app.core_client import CoreClient
-from lecture_transcriber_app.settings_controller import SettingsController
+from lecture_transcriber_app.settings_controller import QUEUE_ORDER_LABELS, SettingsController
 
 # A daemon with one microphone and two models, only "tiny" installed; it keeps the settings.
 SCRIPT = """
@@ -175,3 +175,9 @@ def test_the_detected_gpus_are_listed_by_name_and_kind(qt_app: QGuiApplication) 
     settings._gpus = [{"name": "RTX", "intel": False, "integrated": False}]  # pyright: ignore[reportPrivateUsage]
     assert settings.detectedDevices == [{"name": "RTX", "kind": "Dedicated GPU"}]
     core.shutdown()
+
+
+def test_the_queue_orders_have_plain_names() -> None:
+    labels = {o["name"]: o["label"] for o in QUEUE_ORDER_LABELS}
+    assert set(labels) == {"oldest_first", "newest_first"}  # what the core accepts
+    assert not any("fifo" in label.lower() or "lifo" in label.lower() for label in labels.values())
