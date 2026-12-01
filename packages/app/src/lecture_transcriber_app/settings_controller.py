@@ -9,8 +9,8 @@ from lecture_transcriber_app.core_client import CoreClient
 _MEGABYTE = 1024 * 1024
 LANGUAGES = ["auto", "en", "es", "fr", "de", "it", "pt"]
 QUEUE_ORDER_LABELS = [
-    {"name": "oldest_first", "label": "Oldest first (first in the queue, first transcribed)"},
-    {"name": "newest_first", "label": "Newest first (the latest one goes first)"},
+    {"name": "oldest_first", "label": "Oldest first"},
+    {"name": "newest_first", "label": "Newest first"},
 ]
 
 

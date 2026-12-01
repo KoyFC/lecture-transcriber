@@ -137,7 +137,14 @@ class Daemon:
         return asdict(self._settings)
 
     def _cmd_settings_set(self, **changes: Any) -> dict[str, Any]:
+        previous = self._settings.microphone
         self._settings.update(changes)
+        if self._live is not None and self._settings.microphone != previous:
+            try:
+                self._live.switch_microphone(self._settings.microphone)
+            except Exception:
+                self._settings.microphone = previous
+                raise
         self._settings.save()
         self._queue.newest_first = self._settings.queue_order == "newest_first"
         return asdict(self._settings)

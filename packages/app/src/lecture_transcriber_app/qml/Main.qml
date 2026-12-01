@@ -215,6 +215,10 @@ ApplicationWindow {
             }
         }
 
+        RecorderBar {
+            Layout.fillWidth: true
+        }
+
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: 32

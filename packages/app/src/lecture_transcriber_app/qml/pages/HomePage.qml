@@ -3,15 +3,13 @@ import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import "../theme"
 import "../controls"
-import "../recording"
 
-// The welcome screen, with what matters now. Idle, it offers to record and shows the latest
-// recording and the queue; while recording, the live panel takes the page.
+// The welcome screen, with what matters now: the latest recording and the queue. Recording
+// is done from the bar at the bottom of the window.
 Page {
     id: page
     signal opened(string recordingId, real start)
     signal queueRequested()
-    property string subjectId: ""  // the subject the next recording gets
     title: "Home"
 
     readonly property string greeting: {
@@ -48,72 +46,11 @@ Page {
                         : "Ready when your next lecture starts."
                 }
             }
-            AppButton {
-                visible: recorder.recording
-                enabled: !recorder.stopping
-                kind: "danger"
-                text: recorder.stopping ? "Stopping…" : "Stop"
-                onClicked: recorder.stop()
-            }
-        }
-
-        RecordingPanel {
-            Layout.fillWidth: true
-            Layout.fillHeight: recorder.recording
-            Layout.minimumHeight: 260
-        }
-
-        Rectangle {
-            id: recordCard
-            objectName: "recordCard"
-            Layout.fillWidth: true
-            visible: !recorder.recording
-            implicitHeight: recordColumn.implicitHeight + 2 * Theme.spaceXl
-            radius: Theme.radiusLg
-            color: Theme.bgSurface
-            border.color: Theme.borderDefault
-
-            ColumnLayout {
-                id: recordColumn
-                anchors.fill: parent
-                anchors.margins: Theme.spaceXl
-                spacing: Theme.spaceLg
-
-                AppText {
-                    role: "heading"
-                    text: "Record a lecture"
-                }
-                AppText {
-                    Layout.fillWidth: true
-                    role: "caption"
-                    color: Theme.textSecondary
-                    wrapMode: Text.Wrap
-                    text: "The text appears while you speak; the final transcript is made when you stop."
-                }
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: Theme.spaceMd
-
-                    SubjectBox {
-                        subjectId: page.subjectId
-                        onPicked: id => page.subjectId = id
-                    }
-                    Item { Layout.fillWidth: true }
-                    AppButton {
-                        objectName: "record"
-                        enabled: !recorder.stopping && !recorder.starting
-                        kind: "record"
-                        text: recorder.starting ? "Starting…" : "Record"
-                        icon.source: Theme.icon("mic")
-                        onClicked: recorder.start("Recording", page.subjectId)
-                    }
-                }
-            }
         }
 
         ColumnLayout {
             Layout.fillWidth: true
-            visible: !recorder.recording && latest.latest.id !== ""
+            visible: latest.latest.id !== ""
             spacing: Theme.spaceSm
 
             AppText {
@@ -169,7 +106,7 @@ Page {
             id: queueSummary
             objectName: "queueSummary"
             Layout.fillWidth: true
-            visible: !recorder.recording && queue.active
+            visible: queue.active
             padding: Theme.spaceLg
             onClicked: page.queueRequested()
 
@@ -196,7 +133,7 @@ Page {
 
         Item {
             Layout.fillWidth: true
-            Layout.fillHeight: !recorder.recording
+            Layout.fillHeight: true
         }
     }
 }

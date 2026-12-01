@@ -108,9 +108,9 @@ Page {
                 }
                 SettingRow {
                     label: "Transcription order"
-                    description: "Which waiting recording is transcribed next. You can still drag the waiting ones in the Queue page"
+                    description: "Oldest first: the one that joined the queue first goes first. Newest first: the latest one goes first. The waiting ones can still be dragged in the Queue page"
                     AppComboBox {
-                        width: 320
+                        width: 200
                         model: settings.queueOrders
                         textRole: "label"
                         valueRole: "name"

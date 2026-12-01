@@ -133,6 +133,11 @@ class LiveRecording:
         meta.status = "transcribing"
         self._recording.save_meta()
 
+    def switch_microphone(self, device: str | None) -> None:
+        """Move to another microphone while recording (a no-op for sources that are not one)."""
+        if isinstance(self._source, MicSource):
+            self._source.switch(device)
+
     def _capture(self) -> None:
         writer = WavWriter(self._recording.wav_path)
         chunker = Chunker(min_s=LIVE_MIN_S, max_s=LIVE_MAX_S)
