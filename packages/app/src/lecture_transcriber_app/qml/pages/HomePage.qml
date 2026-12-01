@@ -14,6 +14,11 @@ Page {
     property string subjectId: ""  // the subject the next recording gets
     title: "Home"
 
+    readonly property string greeting: {
+        const hour = new Date().getHours()
+        return hour < 6 ? "Good night" : hour < 13 ? "Good morning" : hour < 20 ? "Good afternoon" : "Good evening"
+    }
+
     ColumnLayout {
         anchors.fill: parent
         anchors.topMargin: Theme.spaceXl
@@ -26,10 +31,22 @@ Page {
             Layout.fillWidth: true
             spacing: Theme.spaceSm
 
-            AppText {
+            ColumnLayout {
                 Layout.fillWidth: true
-                role: "title"
-                text: "Home"
+                spacing: Theme.spaceXs
+
+                AppText {
+                    objectName: "greeting"
+                    role: "title"
+                    text: page.greeting
+                }
+                AppText {
+                    role: "caption"
+                    color: Theme.textSecondary
+                    text: recorder.recording ? "Recording in progress"
+                        : latest.latest.id === "" ? "Record your first lecture and it will show up here."
+                        : "Ready when your next lecture starts."
+                }
             }
             AppButton {
                 visible: recorder.recording

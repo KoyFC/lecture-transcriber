@@ -143,7 +143,6 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         glyph: "home"
                         text: "Home"
-                        badge: recorder.recording
                         current: window.section === "home"
                         onClicked: window.show("home")
                     }
