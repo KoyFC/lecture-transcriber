@@ -94,6 +94,19 @@ Page {
                     }
                 }
                 SettingRow {
+                    label: "Live model"
+                    description: "A smaller model for the text shown while recording, so it appears sooner. The final transcript uses the model above"
+                    AppComboBox {
+                        width: 240
+                        enabled: settings.installing === ""
+                        model: settings.liveModels
+                        textRole: "label"
+                        valueRole: "name"
+                        currentIndex: indexOfValue(settings.values.live_model || "")
+                        onActivated: index => settings.chooseLiveModel(model[index].name)
+                    }
+                }
+                SettingRow {
                     label: "Device"
                     description: "auto: a discrete GPU, else the CPU. gpu: discrete GPU. igpu: integrated GPU (experimental, may freeze some computers)"
                     AppComboBox {

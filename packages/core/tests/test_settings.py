@@ -20,6 +20,7 @@ def test_defaults_when_nothing_was_saved() -> None:
         "auto",
     )
     assert settings.appearance == "system"
+    assert settings.live_model is None
 
 
 def test_settings_survive_a_restart() -> None:

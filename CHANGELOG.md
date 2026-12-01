@@ -13,6 +13,7 @@ All notable changes to Lecture Transcriber are written here, newest version firs
 - Settings > Appearance: the window follows the system light or dark mode, or is set to Light or Dark. It is saved as `appearance` in `settings.json` and the daemon's `settings.set` accepts it.
 - Settings > Device has a new `igpu` option for the integrated GPU: OpenVINO on it if it is an Intel one and OpenVINO is installed, else Vulkan. It is also accepted by `settings.set` and `--device`. The daemon's `devices.gpus` tells which GPUs are `integrated`, and Settings only offers `gpu` and `igpu` when the computer has such a GPU (a saved one is always shown).
 
+- Settings > Transcription > Live model: a smaller model for the text shown while recording, so it appears sooner on slow computers. It is downloaded when chosen, and "Same as model" (the default) keeps using the model for both. The final transcript always uses the model. It is saved as `live_model` in `settings.json` and the daemon's `settings.set` accepts it.
 - While recording, a red border around the window, a "REC" indicator with the elapsed time in the status bar and a red dot on Recordings in the sidebar show on every page.
 
 ### Changed

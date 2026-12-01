@@ -279,17 +279,23 @@ class Daemon:
         recording.save_meta()
         self._index.update(recording)
 
-    def _launch(self) -> EngineLaunch:
+    def _launch(self, model_name: str | None = None) -> EngineLaunch:
         settings = self._settings
         if settings.model is None:
             raise ValueError("choose a model first")
-        for name in (settings.model, VAD_MODEL):
+        chosen = model_name or settings.model
+        for name in (chosen, VAD_MODEL):
             if not self._installed(name):
                 raise ValueError(f"model {name} is not installed")
-        model, vad = (
-            self._models.path_of(self._models.spec(n)) for n in (settings.model, VAD_MODEL)
-        )
+        model, vad = (self._models.path_of(self._models.spec(n)) for n in (chosen, VAD_MODEL))
         return prepare_engine(settings.device, model, vad, self._command_for)
+
+    def _launch_for_live_text(self, launch: EngineLaunch) -> EngineLaunch:
+        """The engine for the text shown while recording: the live model if one is set."""
+        live_model = self._settings.live_model
+        if live_model is None or live_model == self._settings.model:
+            return launch
+        return self._launch(live_model)
 
     def _new_recording(
         self, title: str, source: str, launch: EngineLaunch, subject: str | None
@@ -317,7 +323,10 @@ class Daemon:
         launch = self._launch()
         recording = self._new_recording(title, "mic", launch, subject)
         source = self._open_source(recording, self._settings.microphone)
-        live = LiveRecording(source, recording, launch.make, self._settings.language, self._emit)
+        text_launch = self._launch_for_live_text(launch)
+        live = LiveRecording(
+            source, recording, text_launch.make, self._settings.language, self._emit
+        )
         live.start()
         self._live, self._live_launch, self._live_recording = live, launch, recording
         return {"id": recording.meta.id}
