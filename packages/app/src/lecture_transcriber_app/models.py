@@ -179,6 +179,7 @@ class TranscriptModel(RowsModel):
     recordingIdChanged = Signal()
     subjectChanged = Signal()
     focusRowChanged = Signal()
+    statusChanged = Signal()
 
     def __init__(self, core: CoreClient) -> None:
         super().__init__(["time", "text"], core)
@@ -188,6 +189,23 @@ class TranscriptModel(RowsModel):
         self._title = ""
         self._recording_id = ""
         self._subject = ""
+        self._status = ""
+        core.eventReceived.connect(self._on_event)
+
+    @Property(str, notify=statusChanged)  # type: ignore[arg-type]
+    def status(self) -> str:
+        """The open recording's status; its text is provisional (live) until it is ``done``."""
+        return self._status
+
+    def _on_event(self, event: dict[str, Any]) -> None:
+        if event["event"] != "status" or event["id"] != self._recording_id:
+            return
+        if event["status"] == "done":
+            self._focus_start = -1.0
+            self._core.call("recording.get", {"id": self._recording_id}, self._on_recording)
+        else:
+            self._status = event["status"]
+            self.statusChanged.emit()
 
     @Property(str, notify=subjectChanged)  # type: ignore[arg-type]
     def subject(self) -> str:
@@ -231,9 +249,11 @@ class TranscriptModel(RowsModel):
         meta = reply["result"]["meta"]
         self._title, self._recording_id = meta["title"], meta["id"]
         self._subject = meta["subject"] or ""
+        self._status = meta["status"]
         self.titleChanged.emit()
         self.recordingIdChanged.emit()
         self.subjectChanged.emit()
+        self.statusChanged.emit()
         segments = reply["result"]["segments"]
         self.set_rows([{"time": clock(s["start"]), "text": s["text"]} for s in segments])
         self._focus_row = -1

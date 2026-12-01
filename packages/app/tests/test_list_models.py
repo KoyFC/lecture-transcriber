@@ -227,3 +227,20 @@ def test_opening_a_search_result_points_at_its_segment(qt_app: QGuiApplication) 
     wait_until(lambda: transcript.rowCount() == 1)
     assert transcript.focusRow == -1
     core.shutdown()
+
+
+def test_a_transcript_is_provisional_until_its_recording_is_done(qt_app: QGuiApplication) -> None:
+    core = CoreClient([sys.executable, "-c", SCRIPT])
+    transcript = TranscriptModel(core)
+    core.start()
+    transcript._on_recording(
+        {"ok": True, "result": {"meta": {**META, "status": "transcribing"}, "segments": []}}
+    )
+    assert transcript.status == "transcribing"
+
+    core.eventReceived.emit({"event": "status", "id": "other", "status": "done"})
+    assert transcript.status == "transcribing"  # another recording
+
+    core.eventReceived.emit({"event": "status", "id": "r1", "status": "done"})
+    wait_until(lambda: transcript.status == "done" and transcript.rowCount() == 1)
+    core.shutdown()
