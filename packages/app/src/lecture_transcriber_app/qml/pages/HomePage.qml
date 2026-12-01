@@ -67,6 +67,12 @@ Page {
                 bottomPadding: Theme.spaceMd
                 onClicked: page.opened(latest.latest.id, -1)
 
+                TapHandler {
+                    acceptedButtons: Qt.RightButton
+                    onTapped: recordingMenu.show(latest.latest.id, latest.latest.title,
+                        latest.latest.status, latest.latest.subjectId)
+                }
+
                 background: Rectangle {
                     radius: Theme.radiusMd
                     color: latestRow.hovered ? Theme.bgSurfaceHover : Theme.bgApp
@@ -135,5 +141,9 @@ Page {
             Layout.fillWidth: true
             Layout.fillHeight: true
         }
+    }
+
+    RecordingMenu {
+        id: recordingMenu
     }
 }

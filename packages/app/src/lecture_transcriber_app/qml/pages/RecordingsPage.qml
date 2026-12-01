@@ -39,8 +39,7 @@ Page {
     property var chosen: ({ id: "", title: "", status: "", subjectId: "" })  // the recording the menu opened on
 
     function showMenu(id, title, status, subjectId) {
-        chosen = { id: id, title: title, status: status, subjectId: subjectId }
-        menu.popup()
+        recordingMenu.show(id, title, status, subjectId)
     }
 
     Connections {
@@ -109,6 +108,12 @@ Page {
                 kind: page.viewMode === "grid" ? "secondary" : "ghost"
                 icon.source: Theme.icon("grid")
                 onClicked: page.viewMode = "grid"
+            }
+            AppButton {
+                objectName: "openFolder"
+                text: "Open folder"
+                icon.source: Theme.icon("folder")
+                onClicked: actions.openRecordingsFolder()
             }
             AppButton {
                 text: "Import"
@@ -442,74 +447,8 @@ Page {
         }
     }
 
-    AppMenu {
-        id: menu
-
-        AppMenuItem {
-            text: "Rename…"
-            onTriggered: {
-                renameField.text = page.chosen.title
-                renameDialog.open()
-            }
-        }
-        AppMenuItem {
-            text: "Change subject…"
-            onTriggered: {
-                subjectPicker.subjectId = page.chosen.subjectId
-                subjectDialog.open()
-            }
-        }
-        AppMenuItem {
-            text: "Transcribe"
-            visible: page.chosen.status === "pending" || page.chosen.status === "failed"
-            height: visible ? implicitHeight : 0
-            onTriggered: queue.add(page.chosen.id)
-        }
-        AppMenuItem {
-            text: "Delete…"
-            glyph: "trash"
-            destructive: true
-            enabled: page.chosen.status !== "recording" && page.chosen.status !== "transcribing"
-            onTriggered: confirmRemove.open()
-        }
-    }
-
-    AppDialog {
-        id: renameDialog
-        title: "Rename recording"
-        standardButtons: Dialog.Ok | Dialog.Cancel
-        onOpened: {
-            renameField.forceActiveFocus()
-            renameField.selectAll()
-        }
-        onAccepted: if (renameField.text.trim() !== "") actions.renameRecording(page.chosen.id, renameField.text)
-
-        AppTextField {
-            id: renameField
-            width: parent.width
-            onAccepted: renameDialog.accept()
-        }
-    }
-
-    AppDialog {
-        id: subjectDialog
-        title: "Change subject"
-        standardButtons: Dialog.Ok | Dialog.Cancel
-        onAccepted: actions.setRecordingSubject(page.chosen.id, subjectPicker.subjectId)
-
-        SubjectBox {
-            id: subjectPicker
-            width: parent.width
-            onPicked: id => subjectPicker.subjectId = id
-        }
-    }
-
-    ConfirmDialog {
-        id: confirmRemove
-        title: "Delete " + page.chosen.title + "?"
-        message: "The recording and its transcript are deleted for good."
-        destructive: true
-        onConfirmed: actions.deleteRecording(page.chosen.id)
+    RecordingMenu {
+        id: recordingMenu
     }
 
     ConfirmDialog {

@@ -8,7 +8,7 @@ from typing import Any, cast
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PySide6.QtCore import QCoreApplication, QPoint, Qt, QUrl
+from PySide6.QtCore import QCoreApplication, QObject, QPoint, Qt, QUrl
 from PySide6.QtGui import QGuiApplication, QWheelEvent
 from PySide6.QtQml import QQmlApplicationEngine, QQmlExpression
 from PySide6.QtQuick import QQuickItem, QQuickWindow
@@ -194,4 +194,25 @@ def test_a_subject_opens_as_a_folder_and_the_title_leads_back(qt_app: QGuiApplic
     page.click("allRecordings")
     wait_until(lambda: page.recordings.rowCount() == 40)
     assert not page.named("allRecordings").isVisible()
+    page.core.shutdown()
+
+
+def test_a_right_click_on_the_latest_recording_of_home_opens_its_menu(
+    qt_app: QGuiApplication,
+) -> None:
+    page = Window()
+    page.run("show('home')")
+    wait_until(lambda: page.named("latestRecording").isVisible())
+    QTest.qWait(300)  # the window is laid out
+    item = page.named("latestRecording")
+    point = item.mapToScene(item.boundingRect().center())
+    QTest.mouseClick(
+        page.window,
+        Qt.MouseButton.RightButton,
+        Qt.KeyboardModifier.NoModifier,
+        QPoint(int(point.x()), int(point.y())),
+    )
+    menu = page.window.findChild(QObject, "recordingMenu")
+    assert menu is not None
+    wait_until(lambda: bool(menu.property("visible")))
     page.core.shutdown()

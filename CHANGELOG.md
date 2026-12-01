@@ -21,6 +21,8 @@ All notable changes to Lecture Transcriber are written here, newest version firs
 - A recording that is not transcribed yet (still waiting, being transcribed, left out of the queue or failed) opens with a banner saying its text is provisional: it is only what the live transcript showed while recording. The text is replaced by the final transcript, without reopening, when it is done.
 - Settings > Transcription > Detected devices lists the GPUs found, at the right, by name and kind (integrated or dedicated), says "Searching…" until the daemon has answered, or says why there are none: they are only detected once a model is installed.
 - While recording, a red border around the window, a "REC" indicator with the elapsed time in the status bar show on every page.
+- An "Open folder" button on the Recordings page, which shows the folder with all the recordings in the file manager, and a "Show in folder" entry in the menu of a recording, which shows the folder of that recording (its audio and transcript).
+- The right-click menu of a recording also works on the latest recording of Home.
 
 ### Changed
 - Stopping a recording asks for its name and whether to transcribe it now. "Add to queue" queues it; "Keep for later" (or Esc) leaves it in "To transcribe" until it is added from the Queue page, from the context menu or by clicking it. The daemon's `record.stop` replies with the `id` and `title` and leaves the recording `pending`; a recording cut short by closing the app is still transcribed on the next start.
