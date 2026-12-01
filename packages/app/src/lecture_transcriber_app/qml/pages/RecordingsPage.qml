@@ -4,14 +4,32 @@ import QtQuick.Layouts
 import QtQuick.Dialogs
 import "../theme"
 import "../controls"
-import "../recording"
 
 Page {
     id: page
     signal opened(string recordingId, real start)
-    property string subjectId: ""  // the subject new recordings get
-    property string filterId: ""  // the subject the list and the search are limited to
+    property string filterId: ""  // the folder (subject) open; empty for all the recordings
+    property string viewMode: "list"  // list or grid
     readonly property bool searching: searchField.text.trim() !== ""
+    readonly property bool showFolders: filterId === "" && subjects.items.length > 0
+    readonly property string folderName: filterId === "__none__" ? "No subject"
+        : (subjects.items.find(s => s.id === filterId) || { name: "" }).name
+
+    function openFolder(id) {
+        filterId = id
+        recordings.setFilter(id)
+        runSearch()
+    }
+
+    // A click on a recording of either view.
+    function activate(recording) {
+        if (recording.status === "pending") {
+            chosen = { id: recording.id, title: recording.title, status: recording.status, subjectId: recording.subjectId }
+            confirmQueue.open()
+        } else {
+            opened(recording.id, -1)
+        }
+    }
 
     function runSearch() {
         search.search(searchField.text, filterId)
@@ -21,8 +39,7 @@ Page {
     property var chosen: ({ id: "", title: "", status: "", subjectId: "" })  // the recording the menu opened on
 
     function showMenu(id, title, status, subjectId) {
-        chosen = { id: id, title: title, status: status, subjectId: subjectId }
-        menu.popup()
+        recordingMenu.show(id, title, status, subjectId)
     }
 
     Connections {
@@ -55,14 +72,48 @@ Page {
             Layout.fillWidth: true
             spacing: Theme.spaceSm
 
-            AppText {
+            // Recordings, or Recordings > the folder that is open.
+            RowLayout {
                 Layout.fillWidth: true
-                role: "title"
-                text: "Recordings"
+                spacing: Theme.spaceXs
+
+                AppButton {
+                    objectName: "allRecordings"
+                    visible: page.filterId !== ""
+                    kind: "ghost"
+                    text: "Recordings"
+                    onClicked: page.openFolder("")
+                }
+                AppText {
+                    visible: page.filterId !== ""
+                    role: "title"
+                    color: Theme.textTertiary
+                    text: "›"
+                }
+                AppText {
+                    Layout.fillWidth: true
+                    role: "title"
+                    text: page.filterId === "" ? "Recordings" : page.folderName
+                    elide: Text.ElideRight
+                }
             }
-            SubjectBox {
-                subjectId: page.subjectId
-                onPicked: id => page.subjectId = id
+            AppButton {
+                objectName: "listView"
+                kind: page.viewMode === "list" ? "secondary" : "ghost"
+                icon.source: Theme.icon("list")
+                onClicked: page.viewMode = "list"
+            }
+            AppButton {
+                objectName: "gridView"
+                kind: page.viewMode === "grid" ? "secondary" : "ghost"
+                icon.source: Theme.icon("grid")
+                onClicked: page.viewMode = "grid"
+            }
+            AppButton {
+                objectName: "openFolder"
+                text: "Open folder"
+                icon.source: Theme.icon("folder")
+                onClicked: actions.openRecordingsFolder()
             }
             AppButton {
                 text: "Import"
@@ -70,60 +121,14 @@ Page {
                 enabled: !recorder.recording
                 onClicked: importDialog.open()
             }
-            AppButton {
-                enabled: !recorder.stopping && !recorder.starting
-                kind: recorder.recording ? "danger" : "record"
-                text: recorder.stopping ? "Stopping…" : recorder.starting ? "Starting…" : recorder.recording ? "Stop" : "Record"
-                icon.source: recorder.recording ? "" : Theme.icon("mic")
-                onClicked: recorder.recording ? recorder.stop() : recorder.start("Recording", page.subjectId)
-            }
         }
 
-        RecordingPanel {
+        AppTextField {
+            id: searchField
             Layout.fillWidth: true
-            Layout.fillHeight: recorder.recording
-            Layout.minimumHeight: 260
-        }
-
-        ColumnLayout {
-            Layout.fillWidth: true
-            visible: recorder.transcribing
-            spacing: Theme.spaceSm
-
-            AppText {
-                role: "caption"
-                color: Theme.textSecondary
-                text: recorder.waiting ? "Waiting for its turn…"
-                    : recorder.progress < 0 ? "Starting the transcription…" : "Transcribing…"
-            }
-            AppProgressBar {
-                Layout.fillWidth: true
-                indeterminate: recorder.progress < 0
-                value: recorder.progress
-            }
-        }
-
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: Theme.spaceSm
-
-            AppTextField {
-                id: searchField
-                Layout.fillWidth: true
-                glyph: "search"
-                placeholderText: "Search transcripts"
-                onTextChanged: page.runSearch()
-            }
-            SubjectBox {
-                emptyName: "All"
-                withUnassigned: true
-                subjectId: page.filterId
-                onPicked: id => {
-                    page.filterId = id
-                    recordings.setFilter(id)
-                    page.runSearch()
-                }
-            }
+            glyph: "search"
+            placeholderText: page.filterId === "" ? "Search transcripts" : "Search in " + page.folderName
+            onTextChanged: page.runSearch()
         }
 
         Item {
@@ -138,6 +143,8 @@ Page {
                 model: search
                 clip: true
                 spacing: Theme.spaceSm
+
+                WheelScroll { view: hits }
 
                 delegate: ItemDelegate {
                     id: hit
@@ -194,17 +201,60 @@ Page {
         }
 
         Item {
+            id: area
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: 120
             visible: !page.searching
 
+            // Above the recordings of every view when no folder is open, so that the folders and
+            // the recordings scroll together.
+            Component {
+                id: folders
+
+                Column {
+                    width: area.width
+                    spacing: Theme.spaceMd
+                    bottomPadding: Theme.spaceLg
+
+                    AppText {
+                        role: "heading"
+                        text: "Folders"
+                    }
+                    Flow {
+                        width: parent.width
+                        spacing: Theme.spaceSm
+
+                        Repeater {
+                            model: subjects.items.concat([{ id: "__none__", name: "No subject", color: "" }])
+
+                            FolderTile {
+                                required property var modelData
+                                text: modelData.name
+                                folderColor: modelData.color
+                                onClicked: page.openFolder(modelData.id)
+                            }
+                        }
+                    }
+                    AppText {
+                        role: "heading"
+                        topPadding: Theme.spaceMd
+                        text: "All recordings"
+                    }
+                }
+            }
+
             ListView {
                 id: list
+                objectName: "recordingsList"
                 anchors.fill: parent
+                visible: page.viewMode === "list"
                 model: recordings
                 clip: true
                 spacing: Theme.spaceSm
+                header: page.showFolders ? folders : null
+
+                WheelScroll { view: list }
 
                 delegate: ItemDelegate {
                     id: row
@@ -213,14 +263,7 @@ Page {
                     rightPadding: Theme.spaceLg
                     topPadding: Theme.spaceMd
                     bottomPadding: Theme.spaceMd
-                    onClicked: {
-                        if (model.status === "pending") {
-                            page.chosen = { id: model.id, title: model.title, status: model.status, subjectId: model.subjectId }
-                            confirmQueue.open()
-                        } else {
-                            page.opened(model.id, -1)
-                        }
-                    }
+                    onClicked: page.activate(model)
 
                     TapHandler {
                         acceptedButtons: Qt.RightButton
@@ -282,6 +325,86 @@ Page {
                     }
                 }
             }
+
+            GridView {
+                id: grid
+                objectName: "recordingsGrid"
+                readonly property int columns: Math.max(1, Math.floor(width / 240))
+                anchors.fill: parent
+                visible: page.viewMode === "grid"
+                model: recordings
+                clip: true
+                cellWidth: Math.floor(width / columns)
+                cellHeight: 132
+                header: page.showFolders ? folders : null
+
+                WheelScroll { view: grid }
+
+                delegate: Item {
+                    width: grid.cellWidth
+                    height: grid.cellHeight
+
+                    ItemDelegate {
+                        id: tile
+                        anchors.fill: parent
+                        anchors.margins: Theme.spaceXs
+                        padding: Theme.spaceMd
+                        onClicked: page.activate(model)
+
+                        TapHandler {
+                            acceptedButtons: Qt.RightButton
+                            onTapped: page.showMenu(model.id, model.title, model.status, model.subjectId)
+                        }
+
+                        background: Rectangle {
+                            radius: Theme.radiusMd
+                            color: tile.hovered ? Theme.bgSurfaceHover : Theme.bgApp
+                            border.color: Theme.borderDefault
+                        }
+                        contentItem: ColumnLayout {
+                            spacing: Theme.spaceXs
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 4
+                                radius: 2
+                                color: model.subjectColor !== "" ? model.subjectColor : Theme.borderStrong
+                            }
+                            AppText {
+                                Layout.fillWidth: true
+                                Layout.topMargin: Theme.spaceXs
+                                role: "bodyStrong"
+                                text: model.title
+                                wrapMode: Text.Wrap
+                                maximumLineCount: 2
+                                elide: Text.ElideRight
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+
+                                AppText {
+                                    Layout.fillWidth: true
+                                    role: "caption"
+                                    color: Theme.textSecondary
+                                    text: model.subjectName || "No subject"
+                                    elide: Text.ElideRight
+                                }
+                                StatusBadge {
+                                    status: model.status
+                                }
+                            }
+                            Item { Layout.fillHeight: true }
+                            AppText {
+                                Layout.fillWidth: true
+                                role: "caption"
+                                color: Theme.textTertiary
+                                text: model.created + "  ·  " + model.duration
+                                elide: Text.ElideRight
+                            }
+                        }
+                    }
+                }
+            }
             ColumnLayout {
                 anchors.centerIn: parent
                 visible: !recordings.loaded
@@ -299,95 +422,33 @@ Page {
             }
             ColumnLayout {
                 anchors.centerIn: parent
-                visible: recordings.loaded && list.count === 0
+                visible: recordings.loaded && (page.viewMode === "list" ? list.count : grid.count) === 0
                 spacing: Theme.spaceMd
 
                 Icon {
                     Layout.alignment: Qt.AlignHCenter
-                    glyph: "mic"
+                    glyph: page.filterId === "" ? "mic" : "folder"
                     size: 40
                     color: Theme.textTertiary
                 }
                 AppText {
                     Layout.alignment: Qt.AlignHCenter
                     role: "heading"
-                    text: "No recordings yet"
+                    text: page.filterId === "" ? "No recordings yet" : "Nothing in this folder"
                 }
                 AppText {
                     Layout.alignment: Qt.AlignHCenter
                     color: Theme.textSecondary
-                    text: "Press Record or import an audio or video file."
+                    text: page.filterId === ""
+                        ? "Record from Home or import an audio or video file."
+                        : "Recordings with this subject show here."
                 }
             }
         }
     }
 
-    AppMenu {
-        id: menu
-
-        AppMenuItem {
-            text: "Rename…"
-            onTriggered: {
-                renameField.text = page.chosen.title
-                renameDialog.open()
-            }
-        }
-        AppMenuItem {
-            text: "Change subject…"
-            onTriggered: {
-                subjectPicker.subjectId = page.chosen.subjectId
-                subjectDialog.open()
-            }
-        }
-        AppMenuItem {
-            text: "Transcribe"
-            visible: page.chosen.status === "pending" || page.chosen.status === "failed"
-            height: visible ? implicitHeight : 0
-            onTriggered: queue.add(page.chosen.id)
-        }
-        AppMenuItem {
-            text: "Delete…"
-            enabled: page.chosen.status !== "recording" && page.chosen.status !== "transcribing"
-            onTriggered: confirmRemove.open()
-        }
-    }
-
-    AppDialog {
-        id: renameDialog
-        title: "Rename recording"
-        standardButtons: Dialog.Ok | Dialog.Cancel
-        onOpened: {
-            renameField.forceActiveFocus()
-            renameField.selectAll()
-        }
-        onAccepted: if (renameField.text.trim() !== "") actions.renameRecording(page.chosen.id, renameField.text)
-
-        AppTextField {
-            id: renameField
-            width: parent.width
-            onAccepted: renameDialog.accept()
-        }
-    }
-
-    AppDialog {
-        id: subjectDialog
-        title: "Change subject"
-        standardButtons: Dialog.Ok | Dialog.Cancel
-        onAccepted: actions.setRecordingSubject(page.chosen.id, subjectPicker.subjectId)
-
-        SubjectBox {
-            id: subjectPicker
-            width: parent.width
-            onPicked: id => subjectPicker.subjectId = id
-        }
-    }
-
-    ConfirmDialog {
-        id: confirmRemove
-        title: "Delete " + page.chosen.title + "?"
-        message: "The recording and its transcript are deleted for good."
-        destructive: true
-        onConfirmed: actions.deleteRecording(page.chosen.id)
+    RecordingMenu {
+        id: recordingMenu
     }
 
     ConfirmDialog {
@@ -400,6 +461,6 @@ Page {
     FileDialog {
         id: importDialog
         title: "Import audio or video"
-        onAccepted: actions.importFile(selectedFile, page.subjectId)
+        onAccepted: actions.importFile(selectedFile, page.filterId === "__none__" ? "" : page.filterId)
     }
 }

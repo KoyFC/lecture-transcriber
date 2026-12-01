@@ -82,3 +82,25 @@ def test_a_bar_that_stops_being_indeterminate_fills_from_the_left(qt_app: QGuiAp
         time.sleep(0.01)
 
     assert fill.property("x") == 0
+
+
+def test_a_menu_item_shows_its_icon_only_when_it_has_one(qt_app: QGuiApplication) -> None:
+    engine, _objects, warnings = engine_with_context()
+    component = QQmlComponent(engine, QUrl.fromLocalFile(str(QML / "controls" / "AppMenuItem.qml")))
+    item = component.create()
+    assert item is not None, component.errorString()
+    icon = next(
+        c for c in item.property("contentItem").childItems() if c.property("glyph") is not None
+    )
+    assert not icon.isVisible()
+
+    item.setProperty("glyph", "trash")
+    assert icon.property("source").toString().endswith("trash.svg")
+    assert warnings == []
+
+
+def test_the_deploy_spec_lists_every_qml_file() -> None:
+    spec = (QML.parents[2] / "pysidedeploy.spec").read_text()
+    listed = next(line for line in spec.splitlines() if line.startswith("qml_files = "))
+    found = {p.relative_to(QML).as_posix() for p in QML.rglob("*.qml")}
+    assert set(listed.removeprefix("qml_files = ").split(",")) == {f"qml/{f}" for f in found}

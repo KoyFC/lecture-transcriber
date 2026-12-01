@@ -58,6 +58,39 @@ class RowsModel(QAbstractListModel):
         self._rows = rows
         self.endResetModel()
 
+    def update_rows(self, rows: list[dict[str, Any]]) -> None:
+        """Show ``rows`` (each with an ``id``) by removing, inserting and moving only what differs,
+        so that a view keeps its scroll position and its delegates."""
+        wanted = [row["id"] for row in rows]
+        for index in reversed(range(len(self._rows))):
+            if self._rows[index]["id"] not in wanted:
+                self.beginRemoveRows(QModelIndex(), index, index)
+                del self._rows[index]
+                self.endRemoveRows()
+        for index, row in enumerate(rows):
+            have = [r["id"] for r in self._rows]
+            if row["id"] in have[index:]:
+                self._move(have.index(row["id"], index), index)
+                if self._rows[index] != row:
+                    self._rows[index] = row
+                    self._changed(index)
+            else:
+                self.beginInsertRows(QModelIndex(), index, index)
+                self._rows.insert(index, row)
+                self.endInsertRows()
+
+    def _move(self, source: int, target: int) -> None:
+        if source == target:
+            return
+        before = target + 1 if target > source else target  # Qt wants the row it goes in front of
+        self.beginMoveRows(QModelIndex(), source, source, QModelIndex(), before)
+        self._rows.insert(target, self._rows.pop(source))
+        self.endMoveRows()
+
+    def _changed(self, index: int) -> None:
+        cell = self.index(index)
+        self.dataChanged.emit(cell, cell)
+
     def rowCount(self, parent: Index = QModelIndex()) -> int:  # noqa: B008
         return 0 if parent.isValid() else len(self._rows)
 
@@ -73,12 +106,69 @@ class RowsModel(QAbstractListModel):
         return self._rows[index.row()][self._roles[role - FIRST_ROLE]]
 
 
+class QueueModel(RowsModel):
+    """The queue, running one first. Rows are changed in place, never reset, so a row that is being
+    dragged keeps its delegate while the others move around it."""
+
+    runningCountChanged = Signal()
+
+    def __init__(self, parent: QObject | None = None) -> None:
+        super().__init__(
+            [
+                "id",
+                "title",
+                "state",
+                "progress",
+                "created",
+                "duration",
+                "subjectName",
+                "subjectColor",
+            ],
+            parent,
+        )
+
+    @Property(int, notify=runningCountChanged)  # type: ignore[arg-type]
+    def runningCount(self) -> int:
+        """How many rows at the top are running: where the waiting ones start."""
+        return self._running_count()
+
+    def _running_count(self) -> int:
+        return sum(1 for row in self._rows if row["state"] == "running")
+
+    def rows(self) -> list[dict[str, Any]]:
+        return [dict(row) for row in self._rows]
+
+    def update(self, rows: list[dict[str, Any]]) -> None:
+        self.update_rows(rows)
+        self.runningCountChanged.emit()
+
+    def set_progress(self, recording_id: str, progress: float) -> None:
+        for index, row in enumerate(self._rows):
+            if row["id"] == recording_id and row["progress"] != progress:
+                row["progress"] = progress
+                self._changed(index)
+
+    def move_waiting(self, recording_id: str, position: int) -> None:
+        """Put a waiting row at ``position`` among the waiting ones (0 is the next to run)."""
+        ids = [row["id"] for row in self._rows]
+        if recording_id in ids:
+            self._move(ids.index(recording_id), self._running_count() + position)
+
+    def waiting_position(self, recording_id: str) -> int:
+        """Where a row is among the waiting ones; -1 if it is not here."""
+        ids = [row["id"] for row in self._rows]
+        return ids.index(recording_id) - self._running_count() if recording_id in ids else -1
+
+
 class RecordingsModel(RowsModel):
-    """The recordings, most recent first; it reloads when one changes status."""
+    """The recordings, most recent first; it reloads when one changes status, in place."""
 
     loadedChanged = Signal()
+    latestChanged = Signal()
 
-    def __init__(self, core: CoreClient) -> None:
+    def __init__(self, core: CoreClient, status: str = "", limit: int = 0) -> None:
+        """``status`` and ``limit``, if given, keep only the recordings with that status, and
+        only the first ``limit`` of them."""
         super().__init__(
             [
                 "id",
@@ -93,6 +183,8 @@ class RecordingsModel(RowsModel):
             core,
         )
         self._core = core
+        self._status = status
+        self._limit = limit
         self._subject = ""  # only the recordings of this subject; empty for all
         self._loaded = False
         core.eventReceived.connect(self._on_event)
@@ -102,6 +194,11 @@ class RecordingsModel(RowsModel):
     def loaded(self) -> bool:
         """Whether the list has been answered once; until then it is empty only for lack of time."""
         return self._loaded
+
+    @Property("QVariantMap", notify=latestChanged)  # type: ignore[arg-type]
+    def latest(self) -> dict[str, Any]:
+        """The first row, or the same keys with empty values when there are no recordings."""
+        return self._rows[0] if self._rows else dict.fromkeys(self._roles, "")
 
     @Slot()
     def refresh(self) -> None:
@@ -116,7 +213,9 @@ class RecordingsModel(RowsModel):
 
     def _on_list(self, reply: dict[str, Any]) -> None:
         if reply["ok"]:
-            self.set_rows([self._row(meta) for meta in reply["result"]])
+            metas = [m for m in reply["result"] if not self._status or m["status"] == self._status]
+            self.update_rows([self._row(meta) for meta in metas[: self._limit or None]])
+            self.latestChanged.emit()
         if not self._loaded:
             self._loaded = True
             self.loadedChanged.emit()
@@ -179,6 +278,7 @@ class TranscriptModel(RowsModel):
     recordingIdChanged = Signal()
     subjectChanged = Signal()
     focusRowChanged = Signal()
+    statusChanged = Signal()
 
     def __init__(self, core: CoreClient) -> None:
         super().__init__(["time", "text"], core)
@@ -188,6 +288,23 @@ class TranscriptModel(RowsModel):
         self._title = ""
         self._recording_id = ""
         self._subject = ""
+        self._status = ""
+        core.eventReceived.connect(self._on_event)
+
+    @Property(str, notify=statusChanged)  # type: ignore[arg-type]
+    def status(self) -> str:
+        """The open recording's status; its text is provisional (live) until it is ``done``."""
+        return self._status
+
+    def _on_event(self, event: dict[str, Any]) -> None:
+        if event["event"] != "status" or event["id"] != self._recording_id:
+            return
+        if event["status"] == "done":
+            self._focus_start = -1.0
+            self._core.call("recording.get", {"id": self._recording_id}, self._on_recording)
+        else:
+            self._status = event["status"]
+            self.statusChanged.emit()
 
     @Property(str, notify=subjectChanged)  # type: ignore[arg-type]
     def subject(self) -> str:
@@ -231,9 +348,11 @@ class TranscriptModel(RowsModel):
         meta = reply["result"]["meta"]
         self._title, self._recording_id = meta["title"], meta["id"]
         self._subject = meta["subject"] or ""
+        self._status = meta["status"]
         self.titleChanged.emit()
         self.recordingIdChanged.emit()
         self.subjectChanged.emit()
+        self.statusChanged.emit()
         segments = reply["result"]["segments"]
         self.set_rows([{"time": clock(s["start"]), "text": s["text"]} for s in segments])
         self._focus_row = -1

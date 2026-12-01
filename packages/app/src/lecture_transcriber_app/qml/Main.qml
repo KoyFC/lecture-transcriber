@@ -8,7 +8,7 @@ import "recording"
 
 ApplicationWindow {
     id: window
-    property string section: "recordings"
+    property string section: "home"
     readonly property string error: actions.message || recorder.message
 
     width: 1100
@@ -53,7 +53,7 @@ ApplicationWindow {
 
     function show(name) {
         section = name
-        const pages = { recordings: recordingsPage, queue: queuePage, subjects: subjectsPage, settings: settingsPage }
+        const pages = { home: homePage, recordings: recordingsPage, queue: queuePage, subjects: subjectsPage, settings: settingsPage }
         stack.replace(null, pages[name], {}, StackView.Immediate)
     }
 
@@ -62,6 +62,13 @@ ApplicationWindow {
         stack.push(transcriptPage)
     }
 
+    Component {
+        id: homePage
+        HomePage {
+            onOpened: (recordingId, start) => window.openRecording(recordingId, start)
+            onQueueRequested: window.show("queue")
+        }
+    }
     Component {
         id: recordingsPage
         RecordingsPage {
@@ -76,7 +83,10 @@ ApplicationWindow {
     }
     Component {
         id: queuePage
-        QueuePage {}
+        QueuePage {
+            onOpened: (recordingId, start) => window.openRecording(recordingId, start)
+            onRecordingsRequested: window.show("recordings")
+        }
     }
     Component {
         id: subjectsPage
@@ -134,9 +144,15 @@ ApplicationWindow {
 
                     NavItem {
                         Layout.fillWidth: true
-                        glyph: "mic"
+                        glyph: "home"
+                        text: "Home"
+                        current: window.section === "home"
+                        onClicked: window.show("home")
+                    }
+                    NavItem {
+                        Layout.fillWidth: true
+                        glyph: "file"
                         text: "Recordings"
-                        badge: recorder.recording
                         current: window.section === "recordings"
                         onClicked: window.show("recordings")
                     }
@@ -166,10 +182,20 @@ ApplicationWindow {
                         contentItem: ColumnLayout {
                             spacing: Theme.spaceSm
 
-                            AppText {
-                                role: "captionStrong"
-                                text: queue.label
-                                color: window.section === "queue" ? Theme.accent : Theme.textSecondary
+                            RowLayout {
+                                spacing: Theme.spaceSm
+
+                                Icon {
+                                    glyph: "queue"
+                                    size: 16
+                                    color: window.section === "queue" ? Theme.accent : Theme.textSecondary
+                                }
+                                AppText {
+                                    Layout.fillWidth: true
+                                    role: "captionStrong"
+                                    text: queue.label
+                                    color: window.section === "queue" ? Theme.accent : Theme.textSecondary
+                                }
                             }
                             AppProgressBar {
                                 Layout.fillWidth: true
@@ -198,8 +224,12 @@ ApplicationWindow {
                 clip: true
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                initialItem: recordingsPage
+                initialItem: homePage
             }
+        }
+
+        RecorderBar {
+            Layout.fillWidth: true
         }
 
         Rectangle {
@@ -216,7 +246,7 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     role: "caption"
                     elide: Text.ElideRight
-                    text: window.error || core.status
+                    text: window.error || settings.downloadLabel || core.status
                     color: window.error ? Theme.danger : Theme.textTertiary
                 }
                 RowLayout {

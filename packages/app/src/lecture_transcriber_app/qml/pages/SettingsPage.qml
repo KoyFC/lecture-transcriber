@@ -8,6 +8,13 @@ Page {
     id: page
     readonly property var appearances: ["system", "light", "dark"]
 
+    // Each select is as wide as the option chosen, up to a limit. Longer options, like the names
+    // of some microphones, are cut there and shown whole in the list.
+    component Select: AppComboBox {
+        width: Math.min(implicitWidth, 200)
+        textAlignment: Text.AlignRight
+    }
+
     title: "Settings"
     Component.onCompleted: settings.load()
 
@@ -34,18 +41,24 @@ Page {
         }
     }
 
-    ScrollView {
+    Flickable {
         id: scroll
+        objectName: "settingsScroll"
         anchors.fill: parent
-        topPadding: Theme.spaceXl
-        bottomPadding: Theme.spaceXl
-        leftPadding: Theme.space2xl
-        rightPadding: Theme.space2xl
-        contentWidth: availableWidth
+        topMargin: Theme.spaceXl
+        bottomMargin: Theme.spaceXl
+        contentWidth: width
+        contentHeight: column.implicitHeight
         clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: ScrollBar {}
+
+        WheelScroll { view: scroll }
 
         ColumnLayout {
-            width: scroll.availableWidth
+            id: column
+            x: Theme.space2xl
+            width: scroll.width - 2 * Theme.space2xl
             spacing: Theme.spaceXl
 
             AppText {
@@ -58,8 +71,7 @@ Page {
 
                 SettingRow {
                     label: "Microphone"
-                    AppComboBox {
-                        width: 240
+                    Select {
                         model: settings.microphones
                         currentIndex: Math.max(0, model.indexOf(settings.values.microphone))
                         onActivated: index => settings.choose("microphone", index === 0 ? null : model[index])
@@ -73,8 +85,7 @@ Page {
                 SettingRow {
                     label: "Language"
                     description: "Language of your lectures"
-                    AppComboBox {
-                        width: 240
+                    Select {
                         model: settings.languages
                         currentIndex: Math.max(0, model.indexOf(settings.values.language))
                         onActivated: index => settings.choose("language", model[index])
@@ -83,34 +94,82 @@ Page {
                 SettingRow {
                     label: "Model"
                     description: "Larger models are more accurate but slower"
-                    AppComboBox {
-                        width: 240
-                        enabled: settings.installing === ""
-                        model: settings.models
-                        textRole: "label"
-                        valueRole: "name"
-                        currentIndex: indexOfValue(settings.values.model)
-                        onActivated: index => settings.chooseModel(model[index].name)
+                    RowLayout {
+                        Select {
+                            visible: settings.installingFor !== "model"
+                            enabled: settings.installing === ""
+                            model: settings.models
+                            textRole: "label"
+                            valueRole: "name"
+                            currentIndex: indexOfValue(settings.values.model)
+                            onActivated: index => settings.chooseModel(model[index].name)
+                        }
+                        DownloadProgress {
+                            objectName: "modelDownload"
+                            visible: settings.installingFor === "model"
+                        }
                     }
                 }
                 SettingRow {
                     label: "Live model"
                     description: "A smaller model for the text shown while recording, so it appears sooner. The final transcript uses the model above"
-                    AppComboBox {
-                        width: 240
-                        enabled: settings.installing === ""
-                        model: settings.liveModels
+                    RowLayout {
+                        Select {
+                            visible: settings.installingFor !== "live_model"
+                            enabled: settings.installing === ""
+                            model: settings.liveModels
+                            textRole: "label"
+                            valueRole: "name"
+                            currentIndex: indexOfValue(settings.values.live_model || "")
+                            onActivated: index => settings.chooseLiveModel(model[index].name)
+                        }
+                        DownloadProgress {
+                            visible: settings.installingFor === "live_model"
+                        }
+                    }
+                }
+                SettingRow {
+                    label: "Transcription order"
+                    description: "Oldest first: the one that joined the queue first goes first. Newest first: the latest one goes first. The waiting ones can still be dragged in the Queue page"
+                    Select {
+                        model: settings.queueOrders
                         textRole: "label"
                         valueRole: "name"
-                        currentIndex: indexOfValue(settings.values.live_model || "")
-                        onActivated: index => settings.chooseLiveModel(model[index].name)
+                        currentIndex: Math.max(0, indexOfValue(settings.values.queue_order))
+                        onActivated: index => settings.choose("queue_order", model[index].name)
+                    }
+                }
+                SettingRow {
+                    label: "Detected devices"
+                    description: settings.searchingDevices || settings.detectedDevices.length > 0
+                        ? ""
+                        : "No GPU found. GPUs are only detected once a model is installed; the CPU is always available"
+
+                    ColumnLayout {
+                        spacing: Theme.spaceXs
+
+                        AppText {
+                            objectName: "searchingDevices"
+                            Layout.alignment: Qt.AlignRight
+                            visible: settings.searchingDevices
+                            color: Theme.textTertiary
+                            text: "Searching…"
+                        }
+                        Repeater {
+                            model: settings.detectedDevices
+
+                            AppText {
+                                required property var modelData
+                                Layout.alignment: Qt.AlignRight
+                                text: modelData.name + " (" + modelData.kind + ")"
+                            }
+                        }
                     }
                 }
                 SettingRow {
                     label: "Device"
                     description: "auto: a discrete GPU, else the CPU. gpu: discrete GPU. igpu: integrated GPU (experimental, may freeze some computers)"
-                    AppComboBox {
-                        width: 240
+                    Select {
                         model: settings.devices
                         currentIndex: Math.max(0, model.indexOf(settings.values.device))
                         onActivated: index => settings.choose("device", model[index])
@@ -129,13 +188,22 @@ Page {
                         required property var modelData
                         label: modelData.label
 
-                        AppButton {
-                            enabled: settings.installing === ""
-                            kind: modelData.installed ? "danger" : "secondary"
-                            text: modelData.installed ? "Remove" : "Download"
-                            onClicked: modelData.installed
-                                ? settings.removeEngine(modelData.variant)
-                                : settings.installEngine(modelData.variant)
+                        RowLayout {
+                            readonly property bool downloading: settings.installingFor === "engine"
+                                && settings.installing === modelData.variant
+
+                            AppButton {
+                                visible: !parent.downloading
+                                enabled: settings.installing === ""
+                                kind: modelData.installed ? "danger" : "secondary"
+                                text: modelData.installed ? "Remove" : "Download"
+                                onClicked: modelData.installed
+                                    ? settings.removeEngine(modelData.variant)
+                                    : settings.installEngine(modelData.variant)
+                            }
+                            DownloadProgress {
+                                visible: parent.downloading
+                            }
                         }
                     }
                 }
@@ -146,8 +214,7 @@ Page {
 
                 SettingRow {
                     label: "Theme"
-                    AppComboBox {
-                        width: 240
+                    Select {
                         model: ["System", "Light", "Dark"]
                         currentIndex: Math.max(0, page.appearances.indexOf(settings.values.appearance || "system"))
                         onActivated: index => settings.choose("appearance", page.appearances[index])
@@ -163,21 +230,6 @@ Page {
                 }
             }
 
-            ColumnLayout {
-                Layout.fillWidth: true
-                visible: settings.installing !== ""
-                spacing: Theme.spaceSm
-
-                AppText {
-                    role: "caption"
-                    color: Theme.textSecondary
-                    text: "Downloading " + settings.installing
-                }
-                AppProgressBar {
-                    Layout.fillWidth: true
-                    value: settings.progress
-                }
-            }
             AppText {
                 Layout.fillWidth: true
                 visible: text !== ""

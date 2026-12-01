@@ -1,10 +1,12 @@
 import wave
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
+import pytest
 
-from lecture_transcriber_core.audio import BLOCK_SAMPLES, SAMPLE_RATE
-from lecture_transcriber_core.audio.capture import FileSource
+from lecture_transcriber_core.audio import BLOCK_SAMPLES, SAMPLE_RATE, capture
+from lecture_transcriber_core.audio.capture import FileSource, MicSource
 from lecture_transcriber_core.audio.wav_writer import HEADER_SIZE, WavWriter, repair_wav, wav_bytes
 
 
@@ -62,3 +64,35 @@ def test_file_source_delivers_every_sample_in_order(tmp_path: Path) -> None:
     blocks = list(FileSource(tmp_path / "c.wav", speed=1000).blocks())
     assert all(len(block) <= BLOCK_SAMPLES for block in blocks)
     assert np.array_equal(np.concatenate(blocks), samples)
+
+
+class _Stream:
+    def __init__(self, device: int | None, callback: object) -> None:
+        self.device, self.closed = device, False
+        self.callback = callback
+
+    def start(self) -> None:
+        pass
+
+    def close(self) -> None:
+        self.closed = True
+
+
+def test_a_microphone_switches_device_without_stopping(monkeypatch: pytest.MonkeyPatch) -> None:
+    streams: list[_Stream] = []
+
+    def raw_input_stream(device: int | None, callback: object, **_: object) -> _Stream:
+        streams.append(_Stream(device, callback))
+        return streams[-1]
+
+    sounddevice = SimpleNamespace(RawInputStream=raw_input_stream)
+    monkeypatch.setattr(capture, "_sounddevice", lambda: sounddevice)
+    monkeypatch.setattr(capture, "_input_index", lambda name: {"USB": 3}.get(name or ""))
+    source = MicSource()
+    source.switch("USB")
+    assert [s.device for s in streams] == [None, 3]
+    assert streams[0].closed
+    assert not streams[1].closed
+    streams[1].callback(b"\x01\x00" * 4, 4, None, None)  # type: ignore[operator]
+    assert next(source.blocks()).tolist() == [1, 1, 1, 1]
+    source.close()

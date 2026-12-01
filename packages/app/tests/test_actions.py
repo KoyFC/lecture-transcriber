@@ -106,3 +106,23 @@ def test_editing_a_recording_sends_the_command_and_tells_the_lists_to_reload(
         ("recording.delete", {"id": "r1"}),
     ]
     core.shutdown()
+
+
+def test_the_folders_are_opened_in_the_file_manager(
+    qt_app: QGuiApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("LECTURE_TRANSCRIBER_DATA_DIR", str(tmp_path))
+    opened: list[Path] = []
+    monkeypatch.setattr(
+        "lecture_transcriber_app.actions.QDesktopServices.openUrl",
+        lambda url: opened.append(Path(url.toLocalFile())) or True,
+    )
+    actions = Actions(CoreClient())
+    actions.openRecordingsFolder()  # made if it does not exist yet
+    (tmp_path / "recordings" / "r1").mkdir()
+    actions.openRecordingFolder("r1")
+    assert opened == [tmp_path / "recordings", tmp_path / "recordings" / "r1"]
+
+    actions.openRecordingFolder("gone")
+    assert actions.message == "This recording has no folder"
+    assert len(opened) == 2

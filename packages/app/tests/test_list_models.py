@@ -3,6 +3,7 @@ import os
 import sys
 import time
 from collections.abc import Callable
+from typing import Any, cast
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -117,7 +118,8 @@ def test_the_window_loads_with_the_models(qt_app: QGuiApplication) -> None:
 
 
 @pytest.mark.parametrize(
-    "page", ["RecordingsPage", "TranscriptPage", "SettingsPage", "SubjectsPage", "QueuePage"]
+    "page",
+    ["HomePage", "RecordingsPage", "TranscriptPage", "SettingsPage", "SubjectsPage", "QueuePage"],
 )
 def test_every_page_loads_without_qml_warnings(qt_app: QGuiApplication, page: str) -> None:
     QQuickStyle.setStyle("Basic")
@@ -156,7 +158,7 @@ def test_the_list_can_be_limited_to_one_subject(qt_app: QGuiApplication) -> None
         "    r = json.loads(line)\n"
         "    args = r['args']\n"
         "    one = args.get('subject') == 's1' or args.get('unassigned')\n"
-        "    rows = [meta] if one else [meta, meta]\n"
+        "    rows = [meta] if one else [meta, {**meta, 'id': 'r2'}]\n"
         "    result = rows if r['cmd'] == 'recordings.list' else None\n"
         "    print(json.dumps({'id': r['id'], 'ok': True, 'result': result}), flush=True)\n"
     )
@@ -227,3 +229,90 @@ def test_opening_a_search_result_points_at_its_segment(qt_app: QGuiApplication) 
     wait_until(lambda: transcript.rowCount() == 1)
     assert transcript.focusRow == -1
     core.shutdown()
+
+
+def test_a_transcript_is_provisional_until_its_recording_is_done(qt_app: QGuiApplication) -> None:
+    core = CoreClient([sys.executable, "-c", SCRIPT])
+    transcript = TranscriptModel(core)
+    core.start()
+    transcript._on_recording(
+        {"ok": True, "result": {"meta": {**META, "status": "transcribing"}, "segments": []}}
+    )
+    assert transcript.status == "transcribing"
+
+    core.eventReceived.emit({"event": "status", "id": "other", "status": "done"})
+    assert transcript.status == "transcribing"  # another recording
+
+    core.eventReceived.emit({"event": "status", "id": "r1", "status": "done"})
+    wait_until(lambda: transcript.status == "done" and transcript.rowCount() == 1)
+    core.shutdown()
+
+
+def test_the_latest_recording_is_the_first_one_or_empty(qt_app: QGuiApplication) -> None:
+    core = CoreClient([sys.executable, "-c", SCRIPT])
+    recordings = RecordingsModel(core)
+
+    def latest() -> dict[str, Any]:
+        return cast(dict[str, Any], recordings.latest)
+
+    assert latest()["id"] == ""  # nothing is known yet
+    assert latest()["subjectColor"] == ""  # every key is there, so QML never reads undefined
+    core.start()
+    wait_until(lambda: latest()["id"] == "r1")
+    assert latest()["title"] == "Physics"
+    core.shutdown()
+
+
+def test_a_reload_changes_the_rows_in_place_so_that_the_list_keeps_its_place(
+    qt_app: QGuiApplication,
+) -> None:
+    core = CoreClient([sys.executable, "-c", SCRIPT])
+    recordings = RecordingsModel(core)
+    resets: list[bool] = []
+    changes: list[int] = []
+    recordings.modelReset.connect(lambda: resets.append(True))
+    recordings.dataChanged.connect(lambda top, *_: changes.append(top.row()))
+    recordings._on_list({"ok": True, "result": [META, {**META, "id": "r2"}]})  # pyright: ignore[reportPrivateUsage]
+    resets.clear()
+
+    renamed = {**META, "title": "Chemistry"}
+    recordings._on_list(
+        {"ok": True, "result": [renamed, {**META, "id": "r2"}, {**META, "id": "r3"}]}
+    )  # pyright: ignore[reportPrivateUsage]
+    assert (recordings.rowCount(), changes, resets) == (3, [0], [])
+    recordings._on_list({"ok": True, "result": [{**META, "id": "r3"}, renamed]})  # pyright: ignore[reportPrivateUsage]
+    assert (recordings.rowCount(), resets) == (2, [])
+
+
+def test_opening_a_recording_does_not_reload_the_list(qt_app: QGuiApplication) -> None:
+    core = CoreClient([sys.executable, "-c", SCRIPT])
+    objects = context_objects(core)
+    recordings = cast(RecordingsModel, objects["recordings"])
+    transcript = cast(TranscriptModel, objects["transcript"])
+    core.start()
+    wait_until(lambda: recordings.rowCount() == 1)
+    resets: list[bool] = []
+    recordings.modelReset.connect(lambda: resets.append(True))
+    transcript.open("r1", -1)
+    wait_until(lambda: transcript.rowCount() == 1)
+    time.sleep(0.2)
+    QCoreApplication.processEvents()
+    assert resets == []
+    core.shutdown()
+
+
+def test_a_model_can_keep_only_the_finished_recordings_up_to_a_limit(
+    qt_app: QGuiApplication,
+) -> None:
+    core = CoreClient([sys.executable, "-c", SCRIPT])
+    history = RecordingsModel(core, status="done", limit=2)
+    listed = [
+        {**META, "id": "r1"},
+        {**META, "id": "r2", "status": "transcribing"},
+        {**META, "id": "r3"},
+        {**META, "id": "r4"},
+    ]
+    history._on_list({"ok": True, "result": listed})  # pyright: ignore[reportPrivateUsage]
+    names = roles(history)
+    ids = [history.data(history.index(i, 0), names["id"]) for i in range(history.rowCount())]
+    assert ids == ["r1", "r3"]

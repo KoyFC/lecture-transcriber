@@ -73,14 +73,16 @@ class Daemon:
         self._settings = Settings.load()
         self._live: LiveRecording | None = None
         self._live_recording: Recording | None = None
-        self._queue = TranscriptionQueue(self._queue_changed)  # each final pass loads the model
+        self._queue = TranscriptionQueue(  # each final pass loads the model
+            self._queue_changed, self._settings.queue_order == "newest_first"
+        )
         self._busy: dict[str, Recording] = {}  # recording or transcribing: the one live copy
         self._resume_unfinished()
         index.sync(recordings)
 
     def _resume_unfinished(self) -> None:
         """Run the final pass of recordings a crash or a kill left recording or transcribing."""
-        # The newest goes into the queue last, so it is the first to run.
+        # The oldest goes into the queue first; the queue puts each one where the order says.
         for recording in sorted(self._recordings.repair_unfinished(), key=lambda r: r.meta.created):
             self._enqueue(recording, self._launch, lambda: None)
 
@@ -135,8 +137,16 @@ class Daemon:
         return asdict(self._settings)
 
     def _cmd_settings_set(self, **changes: Any) -> dict[str, Any]:
+        previous = self._settings.microphone
         self._settings.update(changes)
+        if self._live is not None and self._settings.microphone != previous:
+            try:
+                self._live.switch_microphone(self._settings.microphone)
+            except Exception:
+                self._settings.microphone = previous
+                raise
         self._settings.save()
+        self._queue.newest_first = self._settings.queue_order == "newest_first"
         return asdict(self._settings)
 
     def _cmd_devices_microphones(self) -> list[dict[str, Any]]:
@@ -447,6 +457,12 @@ class Daemon:
 
     def _cmd_queue_move(self, id: str, position: int) -> None:
         self._queue.move(id, position)
+
+    def _cmd_queue_hold(self) -> None:
+        self._queue.hold()
+
+    def _cmd_queue_release(self) -> None:
+        self._queue.release()
 
     def _queue_changed(self, state: State) -> None:
         self._emit({"event": "queue", **self._queue_state(state)})

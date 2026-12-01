@@ -78,6 +78,28 @@ Page {
             }
         }
 
+        Rectangle {
+            id: provisional
+            objectName: "provisionalBanner"
+            Layout.fillWidth: true
+            visible: transcript.status !== "" && transcript.status !== "done"
+            implicitHeight: note.implicitHeight + 2 * Theme.spaceMd
+            radius: Theme.radiusMd
+            color: Theme.warningSubtle
+
+            AppText {
+                id: note
+                anchors.fill: parent
+                anchors.margins: Theme.spaceMd
+                wrapMode: Text.Wrap
+                verticalAlignment: Text.AlignVCenter
+                color: Theme.warning
+                text: transcript.status === "failed"
+                    ? "Provisional transcript: the final transcription failed, so this is only the text shown while recording."
+                    : "Provisional transcript: this is the text shown while recording. The final transcription is not done yet and will replace it."
+            }
+        }
+
         ListView {
             id: segments
             Layout.fillWidth: true
@@ -85,6 +107,8 @@ Page {
             model: transcript
             clip: true
             spacing: Theme.spaceSm
+
+            WheelScroll { view: segments }
 
             Connections {
                 target: transcript

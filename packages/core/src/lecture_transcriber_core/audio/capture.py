@@ -94,6 +94,13 @@ class MicSource:
         self._closed = True
         self._stream.close()
 
+    def switch(self, device: str | None) -> None:
+        """Record from another device from now on, without a gap. If it cannot be opened, the
+        current one keeps going and the error is raised."""
+        stream = self._open(_input_index(device))
+        old, self._stream, self._device = self._stream, stream, device
+        old.close()
+
     def _open(self, index: int | None) -> Any:
         stream = _sounddevice().RawInputStream(
             samplerate=SAMPLE_RATE,

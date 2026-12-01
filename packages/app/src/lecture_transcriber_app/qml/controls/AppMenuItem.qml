@@ -5,6 +5,11 @@ import "../theme"
 MenuItem {
     id: item
 
+    property string glyph
+    property bool destructive: false
+    readonly property color contentColor: !item.enabled ? Theme.textTertiary
+        : item.destructive ? Theme.danger : Theme.textPrimary
+
     implicitHeight: Theme.controlHeight
     leftPadding: Theme.spaceMd
     rightPadding: Theme.spaceMd
@@ -12,9 +17,20 @@ MenuItem {
         radius: Theme.radiusSm
         color: item.highlighted ? Theme.bgSurfaceHover : "transparent"
     }
-    contentItem: AppText {
-        text: item.text
-        color: item.enabled ? Theme.textPrimary : Theme.textTertiary
-        verticalAlignment: Text.AlignVCenter
+    contentItem: Row {
+        spacing: Theme.spaceSm
+
+        Icon {
+            visible: item.glyph !== ""
+            anchors.verticalCenter: parent.verticalCenter
+            glyph: item.glyph
+            color: item.contentColor
+        }
+        AppText {
+            text: item.text
+            color: item.contentColor
+            height: parent.height
+            verticalAlignment: Text.AlignVCenter
+        }
     }
 }

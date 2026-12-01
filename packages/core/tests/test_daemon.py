@@ -146,6 +146,29 @@ def test_recording_needs_a_chosen_model(harness: Harness) -> None:
     assert "model" in reply["error"]
 
 
+def test_the_microphone_changes_while_recording_and_a_failure_keeps_the_old_one(
+    harness: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    switched: list[str | None] = []
+
+    def switch(_live: object, device: str | None) -> None:
+        if device == "broken":
+            raise OSError("cannot open")
+        switched.append(device)
+
+    monkeypatch.setattr("lecture_transcriber_core.daemon.LiveRecording.switch_microphone", switch)
+    harness.call("settings.set", model="small", language="en", device="cpu")
+    harness.call("settings.set", microphone="Before")
+    assert switched == []  # nothing is recording yet
+    harness.call("record.start")
+    assert harness.call("settings.set", microphone="USB")["ok"] is True
+    assert harness.call("settings.set", language="es")["ok"] is True  # not a microphone change
+    assert harness.call("settings.set", microphone="broken")["ok"] is False
+    assert switched == ["USB"]
+    assert harness.call("settings.get")["result"]["microphone"] == "USB"
+    harness.call("record.stop")
+
+
 def _stop_and_queue(harness: Harness) -> str:
     recording_id = harness.call("record.stop")["result"]["id"]
     assert harness.call("recording.retry", id=recording_id)["ok"] is True
@@ -455,6 +478,38 @@ def test_a_waiting_recording_can_be_left_out_of_the_queue_and_queued_again(
 
     gate.set()
     harness.wait_for_status("done")
+
+
+def test_the_queue_order_setting_decides_where_new_recordings_go_at_once(
+    harness: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gate = threading.Event()
+
+    def slow_final_pass(recording: Recording, make: Any, language: str, emit: Any) -> None:
+        gate.wait(10)
+        recording.meta.status = "done"
+        recording.save_meta()
+
+    monkeypatch.setattr("lecture_transcriber_core.daemon.final_pass", slow_final_pass)
+    harness.call("settings.set", model="small", device="cpu")
+    ids = []
+    for order in (None, None, "newest_first"):
+        if order:
+            harness.call("settings.set", queue_order=order)
+        harness.call("record.start")
+        ids.append(_stop_and_queue(harness))
+    first, second, third = ids
+
+    items = harness.call("queue.list")["result"]["items"]
+    assert [i["id"] for i in items] == [first, third, second]  # the third one jumped the second
+
+    gate.set()
+    harness.wait_for_status("done")
+
+
+def test_the_queue_can_be_held_and_released(harness: Harness) -> None:
+    assert harness.call("queue.hold")["ok"] is True
+    assert harness.call("queue.release")["ok"] is True
 
 
 def test_a_recording_left_out_of_the_queue_stays_out_when_the_daemon_restarts(

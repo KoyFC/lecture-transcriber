@@ -11,7 +11,7 @@ from PySide6.QtCore import QCoreApplication
 from PySide6.QtGui import QGuiApplication
 
 from lecture_transcriber_app.core_client import CoreClient
-from lecture_transcriber_app.settings_controller import SettingsController
+from lecture_transcriber_app.settings_controller import QUEUE_ORDER_LABELS, SettingsController
 
 # A daemon with one microphone and two models, only "tiny" installed; it keeps the settings.
 SCRIPT = """
@@ -112,6 +112,22 @@ def test_choosing_a_missing_model_downloads_it_first(qt_app: QGuiApplication) ->
     core.shutdown()
 
 
+def test_a_download_says_what_it_is_for_and_how_far_it_is(qt_app: QGuiApplication) -> None:
+    core, settings = started()
+    wait_until(lambda: len(models(settings)) == 2)
+    settings.chooseModel("small")
+    assert str(settings.installingFor) == "model"
+    assert str(settings.downloadLabel) == "Downloading small…"  # nothing reported yet
+    core.eventReceived.emit(
+        {"event": "progress", "stage": "install", "item": "small", "done": 1, "total": 4}
+    )
+    assert str(settings.downloadLabel) == "Downloading small… 25%"
+    wait_until(lambda: values(settings).get("model") == "small")
+    assert str(settings.downloadLabel) == ""
+    assert str(settings.installingFor) == ""
+    core.shutdown()
+
+
 def test_the_live_model_is_optional_and_downloaded_when_missing(qt_app: QGuiApplication) -> None:
     core, settings = started()
     wait_until(lambda: len(models(settings)) == 2)
@@ -165,3 +181,21 @@ def test_an_optional_engine_is_offered_downloaded_and_removed(qt_app: QGuiApplic
     settings.removeEngine("openvino")
     wait_until(lambda: not engines(settings)[0]["installed"])
     core.shutdown()
+
+
+def test_the_detected_gpus_are_listed_by_name_and_kind(qt_app: QGuiApplication) -> None:
+    core, settings = started()
+    assert settings.detectedDevices == []  # nothing is known about the GPUs yet
+    assert settings.searchingDevices
+    wait_until(lambda: settings.detectedDevices != [])
+    assert not settings.searchingDevices
+    assert settings.detectedDevices == [{"name": "Intel Arc", "kind": "Integrated GPU"}]
+    settings._gpus = [{"name": "RTX", "intel": False, "integrated": False}]  # pyright: ignore[reportPrivateUsage]
+    assert settings.detectedDevices == [{"name": "RTX", "kind": "Dedicated GPU"}]
+    core.shutdown()
+
+
+def test_the_queue_orders_have_plain_names() -> None:
+    labels = {o["name"]: o["label"] for o in QUEUE_ORDER_LABELS}
+    assert set(labels) == {"oldest_first", "newest_first"}  # what the core accepts
+    assert not any("fifo" in label.lower() or "lifo" in label.lower() for label in labels.values())

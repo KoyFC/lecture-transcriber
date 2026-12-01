@@ -4,9 +4,11 @@ from pathlib import PurePath
 from typing import Any
 
 from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
+from PySide6.QtGui import QDesktopServices
 
 from lecture_transcriber_app.core_client import CoreClient
 from lecture_transcriber_core.export import FORMATS
+from lecture_transcriber_core.paths import recordings_dir
 
 
 class Actions(QObject):
@@ -43,6 +45,21 @@ class Actions(QObject):
         """Give the recording the subject with this id, or none if ``subject`` is empty."""
         args = {"id": recording_id, "subject": subject or None}
         self._core.call("recording.set_subject", args, self._show_edit)
+
+    @Slot()
+    def openRecordingsFolder(self) -> None:
+        """Show the folder that holds every recording, in the file manager."""
+        recordings_dir().mkdir(parents=True, exist_ok=True)
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(recordings_dir())))
+
+    @Slot(str)
+    def openRecordingFolder(self, recording_id: str) -> None:
+        """Show the folder of one recording (its audio and transcript), in the file manager."""
+        folder = recordings_dir() / recording_id
+        if folder.is_dir():
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
+        else:
+            self._show({"ok": False, "error": "This recording has no folder"})
 
     @Slot(QUrl, str)
     def importFile(self, url: QUrl, subject: str) -> None:

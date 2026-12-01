@@ -23,6 +23,7 @@ import sys, json
 def send(message):
     print(json.dumps(message), flush=True)
 waiting = ['c', 'b']
+calls = []
 DETAILS = {'created': None, 'duration_s': None, 'subject_name': None, 'subject_color': None}
 def queue():
     items = [{'id': 'a', 'title': 'A', 'state': 'running', **DETAILS}]
@@ -30,8 +31,12 @@ def queue():
     send({'event': 'queue', 'done': 0, 'items': items, 'pending': []})
 for line in sys.stdin:
     r = json.loads(line)
+    calls.append(r['cmd'])
     if r['cmd'] == 'show':
         queue()
+    elif r['cmd'] == 'calls':
+        send({'id': r['id'], 'ok': True, 'result': calls})
+        continue
     elif r['cmd'] == 'queue.move':
         waiting.remove(r['args']['id'])
         waiting.insert(r['args']['position'], r['args']['id'])
@@ -39,6 +44,8 @@ for line in sys.stdin:
     elif r['cmd'] == 'queue.remove':
         waiting.remove(r['args']['id'])
         queue()
+    if r['cmd'].startswith('queue.') or r['cmd'] == 'show':
+        send({'id': r['id'], 'ok': True, 'result': None})
 """
 
 
@@ -73,7 +80,14 @@ class Window:
 
     def order(self) -> list[str]:
         queue = cast(Any, self.objects["queue"])
-        return [item["id"] for item in queue.items]
+        return [item["id"] for item in queue.items.rows()]
+
+    def calls(self) -> list[str]:
+        """The commands the fake core has received, from the first ``show``."""
+        answer: list[str] = []
+        self.core.call("calls", {}, lambda reply: answer.extend(reply["result"]))
+        wait_until(lambda: bool(answer))
+        return [cmd for cmd in answer if cmd != "calls"][answer.index("show") :]
 
     def named(self, name: str) -> list[QQuickItem]:
         found: list[QQuickItem] = []
@@ -105,9 +119,18 @@ def test_a_waiting_recording_is_dragged_to_a_new_place(qt_app: QGuiApplication) 
         )
         QTest.mouseMove(page.window, point)
         QCoreApplication.processEvents()
-    QTest.mouseRelease(page.window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, end)
 
-    wait_until(lambda: page.order() == ["a", "b", "c"])
+    # Still dragging: the gap is already where the card would land, the core knows nothing yet
+    # but that the queue is held, and the card in the gap and the ghost are told apart.
+    assert page.order() == ["a", "b", "c"]
+    assert page.named("ghost")[0].isVisible()
+    assert page.calls() == ["show", "queue.hold"]
+
+    QTest.mouseRelease(page.window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, end)
+    wait_until(lambda: page.calls()[-1] == "queue.release")
+    assert page.calls()[1:] == ["queue.hold", "queue.move", "queue.release"]  # one move, on drop
+    assert not page.named("ghost")[0].isVisible()
+    assert page.order() == ["a", "b", "c"]
     page.core.shutdown()
 
 
@@ -125,4 +148,5 @@ def test_the_buttons_move_and_remove_a_waiting_recording(qt_app: QGuiApplication
             page.center(button),
         )
         wait_until(lambda order=order: page.order() == order)
+        QTest.qWait(100)  # the rows move to their new places on the next frames
     page.core.shutdown()
