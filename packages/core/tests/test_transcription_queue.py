@@ -8,6 +8,9 @@ from lecture_transcriber_core.recordings import RecordingStore
 from lecture_transcriber_core.transcription_queue import Job, State, TranscriptionQueue
 
 
+SETTLE = 0.2  # the pause after a move or a release; short, to keep the tests quick
+
+
 class Queue:
     """A queue whose jobs wait for ``release`` so that a test decides when each one ends."""
 
@@ -17,7 +20,7 @@ class Queue:
         self.ran: list[str] = []
         self.gates: dict[str, threading.Event] = {}
         self.started = threading.Semaphore(0)
-        self.queue = TranscriptionQueue(self.states.append, newest_first)
+        self.queue = TranscriptionQueue(self.states.append, newest_first, settle_seconds=SETTLE)
 
     def add(self, title: str) -> None:
         recording = self.store.create(title, "mic")
@@ -148,3 +151,59 @@ def test_a_waiting_job_can_be_moved_but_the_running_one_cannot(newest_queue: Que
         queue.release(title)
     queue.wait_idle()
     assert queue.ran == ["a", "c", "d", "b"]
+
+
+def started_within(queue: Queue, seconds: float) -> bool:
+    return queue.started.acquire(timeout=seconds)
+
+
+def test_no_waiting_job_starts_while_the_queue_is_held_but_the_running_one_finishes(
+    queue: Queue,
+) -> None:
+    queue.add("a")
+    queue.wait_started()
+    queue.add("b")
+    queue.queue.hold()
+
+    queue.release("a")
+    assert not started_within(queue, SETTLE * 3)
+    assert titles(queue.queue.state()) == [("b", "waiting")]  # a has ended, b is not running yet
+
+    queue.queue.release()
+    queue.wait_started()
+    queue.release("b")
+    queue.wait_idle()
+    assert queue.ran == ["a", "b"]
+
+
+def test_a_job_starts_only_after_the_pause_that_follows_a_release(queue: Queue) -> None:
+    queue.add("a")
+    queue.wait_started()
+    queue.add("b")
+    queue.release("a")
+    queue.wait_started()  # b, free to start
+    queue.add("c")
+    queue.queue.hold()
+    queue.release("b")
+    queue.queue.release()
+    assert not started_within(queue, SETTLE / 2)  # still settling
+    queue.wait_started()
+    queue.release("c")
+    queue.wait_idle()
+
+
+def test_a_move_also_pauses_the_start_of_the_next_job(queue: Queue) -> None:
+    queue.add("a")
+    queue.wait_started()
+    queue.add("b")
+    queue.add("c")
+    ids = {item["title"]: item["id"] for item in queue.queue.state()["items"]}
+    queue.queue.move(ids["c"], 0)
+    queue.release("a")  # the pause started with the move, not when a ended
+    assert not started_within(queue, SETTLE / 2)
+    queue.wait_started()
+    assert queue.ran == ["a", "c"]
+    queue.release("c")
+    queue.wait_started()
+    queue.release("b")
+    queue.wait_idle()

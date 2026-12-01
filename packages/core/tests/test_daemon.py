@@ -484,6 +484,11 @@ def test_the_queue_order_setting_decides_where_new_recordings_go_at_once(
     harness.wait_for_status("done")
 
 
+def test_the_queue_can_be_held_and_released(harness: Harness) -> None:
+    assert harness.call("queue.hold")["ok"] is True
+    assert harness.call("queue.release")["ok"] is True
+
+
 def test_a_recording_left_out_of_the_queue_stays_out_when_the_daemon_restarts(
     tmp_path: Path, audio_file: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

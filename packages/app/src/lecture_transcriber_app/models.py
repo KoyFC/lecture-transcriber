@@ -73,6 +73,86 @@ class RowsModel(QAbstractListModel):
         return self._rows[index.row()][self._roles[role - FIRST_ROLE]]
 
 
+class QueueModel(RowsModel):
+    """The queue, running one first. Rows are changed in place, never reset, so a row that is being
+    dragged keeps its delegate while the others move around it."""
+
+    runningCountChanged = Signal()
+
+    def __init__(self, parent: QObject | None = None) -> None:
+        super().__init__(
+            [
+                "id",
+                "title",
+                "state",
+                "progress",
+                "created",
+                "duration",
+                "subjectName",
+                "subjectColor",
+            ],
+            parent,
+        )
+
+    @Property(int, notify=runningCountChanged)  # type: ignore[arg-type]
+    def runningCount(self) -> int:
+        """How many rows at the top are running: where the waiting ones start."""
+        return sum(1 for row in self._rows if row["state"] == "running")
+
+    def rows(self) -> list[dict[str, Any]]:
+        return [dict(row) for row in self._rows]
+
+    def update(self, rows: list[dict[str, Any]]) -> None:
+        """Show ``rows``: remove, insert and move what differs, and refresh what changed."""
+        wanted = [row["id"] for row in rows]
+        for index in reversed(range(len(self._rows))):
+            if self._rows[index]["id"] not in wanted:
+                self.beginRemoveRows(QModelIndex(), index, index)
+                del self._rows[index]
+                self.endRemoveRows()
+        for index, row in enumerate(rows):
+            have = [r["id"] for r in self._rows]
+            if row["id"] in have[index:]:
+                self._move(have.index(row["id"], index), index)
+                if self._rows[index] != row:
+                    self._rows[index] = row
+                    self._changed(index)
+            else:
+                self.beginInsertRows(QModelIndex(), index, index)
+                self._rows.insert(index, row)
+                self.endInsertRows()
+        self.runningCountChanged.emit()
+
+    def set_progress(self, recording_id: str, progress: float) -> None:
+        for index, row in enumerate(self._rows):
+            if row["id"] == recording_id and row["progress"] != progress:
+                row["progress"] = progress
+                self._changed(index)
+
+    def move_waiting(self, recording_id: str, position: int) -> None:
+        """Put a waiting row at ``position`` among the waiting ones (0 is the next to run)."""
+        ids = [row["id"] for row in self._rows]
+        if recording_id in ids:
+            self._move(ids.index(recording_id), self.runningCount + position)
+
+    def waiting_position(self, recording_id: str) -> int:
+        """Where a row is among the waiting ones; -1 if it is not here."""
+        ids = [row["id"] for row in self._rows]
+        return ids.index(recording_id) - self.runningCount if recording_id in ids else -1
+
+    def _move(self, source: int, target: int) -> None:
+        if source == target:
+            return
+        before = target + 1 if target > source else target  # Qt wants the row it goes in front of
+        self.beginMoveRows(QModelIndex(), source, source, QModelIndex(), before)
+        self._rows.insert(target, self._rows.pop(source))
+        self.endMoveRows()
+
+    def _changed(self, index: int) -> None:
+        cell = self.index(index)
+        self.dataChanged.emit(cell, cell)
+
+
 class RecordingsModel(RowsModel):
     """The recordings, most recent first; it reloads when one changes status."""
 
