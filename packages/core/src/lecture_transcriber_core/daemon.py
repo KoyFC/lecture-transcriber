@@ -75,7 +75,18 @@ class Daemon:
         self._live_recording: Recording | None = None
         self._one_pass_at_a_time = threading.Lock()  # each final pass loads the model
         self._busy: dict[str, Recording] = {}  # recording or transcribing: the one live copy
+        self._resume_unfinished()
         index.sync(recordings)
+
+    def _resume_unfinished(self) -> None:
+        """Run the final pass of recordings a crash or a kill left recording or transcribing."""
+        for recording in self._recordings.repair_unfinished():
+            meta = recording.meta
+            try:
+                self._in_background(recording, self._launch(), lambda: None)
+            except ValueError as exc:  # no model chosen or installed: it cannot be transcribed yet
+                meta.status, meta.error = "failed", str(exc)
+                recording.save_meta()
 
     def handle(self, request: dict[str, Any]) -> None:
         """Run one request and send its reply."""

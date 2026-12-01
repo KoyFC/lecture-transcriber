@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -22,6 +23,7 @@ from lecture_transcriber_core.models import VAD_MODEL, ModelSpec, ModelStore
 from lecture_transcriber_core.paths import DATA_DIR_ENV
 from lecture_transcriber_core.recordings import Recording, RecordingStore
 from lecture_transcriber_core.remote_file import RemoteFile, sha256_of
+from lecture_transcriber_core.settings import Settings
 from lecture_transcriber_core.subjects import DEFAULT_COLOR, SubjectStore
 
 FAKE_SERVER = [sys.executable, str(Path(__file__).with_name("fake_whisper_server.py"))]
@@ -156,6 +158,37 @@ def test_record_then_stop_leaves_a_finished_transcript(harness: Harness) -> None
     assert result["segments"]
     listed = harness.call("recordings.list")["result"]
     assert [entry["id"] for entry in listed] == [recording_id]
+
+
+def test_recordings_left_unfinished_by_a_crash_are_transcribed_on_start(
+    tmp_path: Path, audio_file: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(DATA_DIR_ENV, str(tmp_path / "data"))
+    settings = Settings()
+    settings.update({"model": "small", "device": "cpu", "language": "en"})
+    settings.save()
+    stuck = RecordingStore(tmp_path / "recordings").create("Stuck", "mic")  # status: recording
+    shutil.copy(audio_file, stuck.wav_path)
+
+    harness = Harness(tmp_path, audio_file)
+    try:
+        harness.wait_for_status("done")
+        assert Recording(stuck.folder).meta.status == "done"
+    finally:
+        harness.daemon.shutdown()
+
+
+def test_unfinished_recordings_fail_when_there_is_no_model_to_transcribe_them(
+    tmp_path: Path, audio_file: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(DATA_DIR_ENV, str(tmp_path / "data"))
+    stuck = RecordingStore(tmp_path / "recordings").create("Stuck", "mic")
+
+    harness = Harness(tmp_path, audio_file)
+    harness.daemon.shutdown()
+
+    meta = Recording(stuck.folder).meta
+    assert (meta.status, meta.error) == ("failed", "choose a model first")
 
 
 def test_the_live_text_can_use_a_faster_model_than_the_final_pass(

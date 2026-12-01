@@ -25,6 +25,7 @@ All notable changes to Lecture Transcriber are written here, newest version firs
 - The Package and Engine Binaries workflows skip Windows unless the repository variable `WINDOWS_BUILDS` is `true`, while Smart App Control blocks the unsigned engine (#6). Releases have no Windows installer or engines meanwhile.
 
 ### Fixed
+- Recordings left as "Recording" or "Transcribing" after the app was killed or crashed stay that way forever: the daemon now repairs them when it starts and runs their transcription (or marks them "Failed" if there is no model to do it).
 - The recording clock showed a wrong time after switching pages while recording.
 - Pressing Stop no longer leaves the window looking frozen: the button says "Stopping…" and the recording card "Saving the recording…" while the chunk being transcribed finishes, then a bar says "Starting the transcription…" and "Transcribing…" until the transcript is done. The daemon also answers other requests meanwhile.
 - The whole computer no longer freezes (black screen, forced power-off) when transcribing on an Intel integrated GPU: `auto` and `gpu` ran OpenVINO on it, and its driver (Xe with `intel-compute-runtime`) got stuck on a Core Ultra 7 258V under Fedora. Only the new `igpu` device does that now.
