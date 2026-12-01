@@ -44,6 +44,8 @@ Page {
         contentWidth: availableWidth
         clip: true
 
+        WheelScroll { view: scroll.contentItem as Flickable }
+
         ColumnLayout {
             width: scroll.availableWidth
             spacing: Theme.spaceXl

@@ -139,6 +139,8 @@ Page {
                 clip: true
                 spacing: Theme.spaceSm
 
+                WheelScroll { view: hits }
+
                 delegate: ItemDelegate {
                     id: hit
                     width: ListView.view.width
@@ -247,6 +249,8 @@ Page {
                 spacing: Theme.spaceSm
                 header: page.showFolders ? folders : null
 
+                WheelScroll { view: list }
+
                 delegate: ItemDelegate {
                     id: row
                     width: ListView.view.width
@@ -328,6 +332,8 @@ Page {
                 cellWidth: Math.floor(width / columns)
                 cellHeight: 132
                 header: page.showFolders ? folders : null
+
+                WheelScroll { view: grid }
 
                 delegate: Item {
                     width: grid.cellWidth

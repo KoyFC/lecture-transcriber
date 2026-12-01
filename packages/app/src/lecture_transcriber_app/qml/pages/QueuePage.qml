@@ -55,6 +55,8 @@ Page {
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar {}
 
+        WheelScroll { view: scroll }
+
         ColumnLayout {
             id: column
             width: scroll.width

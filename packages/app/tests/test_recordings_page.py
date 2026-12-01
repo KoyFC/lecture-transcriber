@@ -9,7 +9,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
 from PySide6.QtCore import QCoreApplication, QPoint, Qt, QUrl
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtGui import QGuiApplication, QWheelEvent
 from PySide6.QtQml import QQmlApplicationEngine, QQmlExpression
 from PySide6.QtQuick import QQuickItem, QQuickWindow
 from PySide6.QtQuickControls2 import QQuickStyle
@@ -133,6 +133,36 @@ def test_the_list_keeps_its_scroll_when_a_recording_is_opened_and_closed(
     QTest.qWait(100)
     assert page.recordings.rowCount() == 40
     assert lst.property("contentY") == 600
+    page.core.shutdown()
+
+
+def test_the_wheel_scrolls_a_whole_step_per_notch(qt_app: QGuiApplication) -> None:
+    page = Window()
+    wait_until(lambda: page.recordings.rowCount() == 40)
+    lst = page.named("recordingsList")
+    center = lst.mapToScene(lst.boundingRect().center())
+
+    def notch(clicks: int) -> None:
+        event = QWheelEvent(
+            center,
+            center,
+            QPoint(0, 0),
+            QPoint(0, 120 * clicks),
+            Qt.MouseButton.NoButton,
+            Qt.KeyboardModifier.NoModifier,
+            Qt.ScrollPhase.NoScrollPhase,
+            False,
+        )
+        QCoreApplication.sendEvent(page.window, event)
+        QTest.qWait(50)
+
+    start = lst.property("contentY")
+    notch(-1)
+    assert lst.property("contentY") == start + 120
+    notch(-2)
+    assert lst.property("contentY") == start + 360
+    notch(5)
+    assert lst.property("contentY") == start  # not above the top
     page.core.shutdown()
 
 

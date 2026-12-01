@@ -61,11 +61,14 @@ ComboBox {
         padding: Theme.spaceXs
 
         contentItem: ListView {
+            id: options
             clip: true
             implicitHeight: contentHeight
             model: box.popup.visible ? box.delegateModel : null
             currentIndex: box.highlightedIndex
             ScrollIndicator.vertical: ScrollIndicator {}
+
+            WheelScroll { view: options }
         }
 
         background: Rectangle {

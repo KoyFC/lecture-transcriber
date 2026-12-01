@@ -73,6 +73,8 @@ Page {
                 clip: true
                 spacing: Theme.spaceSm
 
+                WheelScroll { view: list }
+
                 delegate: Rectangle {
                     id: row
                     required property var modelData

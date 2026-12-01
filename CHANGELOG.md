@@ -32,6 +32,7 @@ All notable changes to Lecture Transcriber are written here, newest version firs
 - The Package and Engine Binaries workflows skip Windows unless the repository variable `WINDOWS_BUILDS` is `true`, while Smart App Control blocks the unsigned engine (#6). Releases have no Windows installer or engines meanwhile.
 
 ### Fixed
+- Scrolling with the mouse wheel or the touchpad is faster and steadier in every list, the transcript, the settings and the drop-downs: a notch of the wheel moves one whole step instead of a few pixels.
 - The list of recordings jumped back to the top when a recording was opened and closed, or when any recording changed. It is now updated in place and keeps where it was scrolled to.
 - The Record button says "Starting…" and is disabled until the recording has started, instead of giving no feedback.
 - Recordings left as "Recording" or "Transcribing" after the app was killed or crashed stay that way forever: the daemon now repairs them when it starts and runs their transcription (or marks them "Failed" if there is no model to do it).

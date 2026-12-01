@@ -108,6 +108,8 @@ Page {
             clip: true
             spacing: Theme.spaceSm
 
+            WheelScroll { view: segments }
+
             Connections {
                 target: transcript
                 function onFocusRowChanged() {

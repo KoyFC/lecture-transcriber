@@ -13,6 +13,8 @@ Flickable {
     contentHeight: label.implicitHeight
     boundsBehavior: Flickable.StopAtBounds
     ScrollBar.vertical: ScrollBar {}
+
+    WheelScroll { view: view }
     onContentHeightChanged: contentY = Math.max(0, contentHeight - height)
 
     AppText {
