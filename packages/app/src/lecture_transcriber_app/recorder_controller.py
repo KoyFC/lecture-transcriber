@@ -1,5 +1,6 @@
 """What the window shows while it records: level, live text, engine state and progress."""
 
+import time
 from typing import Any
 
 from PySide6.QtCore import Property, QObject, Signal, Slot
@@ -19,6 +20,7 @@ class RecorderController(QObject):
         self._stopping = False  # stop was pressed and the daemon has not finished the recording
         self._transcribing = False  # the final pass of the recording runs
         self._recording_id = ""
+        self._started_at = 0.0  # milliseconds since the epoch, 0 when not recording
         self._level = 0.0
         self._live_text = ""
         self._engine_state = ""
@@ -37,6 +39,10 @@ class RecorderController(QObject):
     @Property(bool, notify=changed)  # type: ignore[arg-type]
     def transcribing(self) -> bool:
         return self._transcribing
+
+    @Property(float, notify=changed)  # type: ignore[arg-type]
+    def startedAt(self) -> float:
+        return self._started_at
 
     @Property(float, notify=changed)  # type: ignore[arg-type]
     def level(self) -> float:
@@ -76,12 +82,14 @@ class RecorderController(QObject):
         if reply["ok"]:
             self._recording_id = reply["result"]["id"]
             self._recording, self._live_text, self._message = True, "", ""
+            self._started_at = time.time() * 1000
         else:
             self._message = reply["error"]
         self.changed.emit()
 
     def _on_stopped(self, reply: dict[str, Any]) -> None:
         self._recording, self._stopping, self._level = False, False, 0.0
+        self._started_at = 0.0
         self._message = "" if reply["ok"] else reply["error"]
         self.changed.emit()
 
