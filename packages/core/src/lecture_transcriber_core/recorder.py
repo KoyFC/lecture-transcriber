@@ -8,6 +8,7 @@ import math
 import queue
 import threading
 import wave
+from collections import deque
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
@@ -29,6 +30,9 @@ EventCallback = Callable[[dict[str, Any]], None]
 """Receives events such as {"event": "level", "db": -30.0}; may be called from any thread."""
 
 _SILENCE_DB = -90.0
+LIVE_MIN_S = 4.0  # the first live text appears after 4 to 8 s of speech
+LIVE_MAX_S = 8.0
+MERGE_MAX_S = 30.0  # a slow engine gets chunks joined up to this length, like the final pass
 
 
 def read_samples(wav_path: Path, chunk: Chunk) -> Samples:
@@ -39,6 +43,17 @@ def read_samples(wav_path: Path, chunk: Chunk) -> Samples:
         count=chunk.end - chunk.start,
         offset=HEADER_SIZE + chunk.start * 2,
     )
+
+
+def merge_chunks(chunks: list[Chunk], max_samples: int) -> list[Chunk]:
+    """Join consecutive chunks while each result stays within ``max_samples``."""
+    merged: list[Chunk] = []
+    for chunk in chunks:
+        if merged and chunk.end - merged[-1].start <= max_samples:
+            merged[-1] = Chunk(merged[-1].start, chunk.end)
+        else:
+            merged.append(chunk)
+    return merged
 
 
 def level_db(block: Samples) -> float:
@@ -120,7 +135,7 @@ class LiveRecording:
 
     def _capture(self) -> None:
         writer = WavWriter(self._recording.wav_path)
-        chunker = Chunker()
+        chunker = Chunker(min_s=LIVE_MIN_S, max_s=LIVE_MAX_S)
         try:
             for block in self._source.blocks():
                 writer.append(block)
@@ -137,7 +152,25 @@ class LiveRecording:
 
     def _transcribe_live(self) -> None:
         engine_works = True
-        while (chunk := self._chunks.get()) is not None:
+        backlog: deque[Chunk] = deque()
+        finished = False
+        while backlog or not finished:
+            if not backlog:
+                chunk = self._chunks.get()
+                if chunk is None:
+                    break
+                backlog.append(chunk)
+            while not finished:  # whatever piled up while the engine was busy goes in one call
+                try:
+                    chunk = self._chunks.get_nowait()
+                except queue.Empty:
+                    break
+                if chunk is None:
+                    finished = True
+                else:
+                    backlog.append(chunk)
+            chunk, *rest = merge_chunks(list(backlog), int(MERGE_MAX_S * SAMPLE_RATE))
+            backlog = deque(rest)
             if not engine_works or self._abandon_backlog.is_set():
                 continue
             start_s, end_s = chunk.start / SAMPLE_RATE, chunk.end / SAMPLE_RATE
