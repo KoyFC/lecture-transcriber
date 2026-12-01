@@ -8,6 +8,16 @@ Page {
     id: page
     readonly property var appearances: ["system", "light", "dark"]
 
+    // The selects share one width: what the widest option of any of them needs, up to a limit.
+    // Longer options, like the names of some microphones, are cut there and shown whole in the list.
+    property real selectWidth: 0
+
+    component Select: AppComboBox {
+        width: Math.min(page.selectWidth, 200)
+        textAlignment: Text.AlignRight
+        onImplicitWidthChanged: page.selectWidth = Math.max(page.selectWidth, implicitWidth)
+    }
+
     title: "Settings"
     Component.onCompleted: settings.load()
 
@@ -64,9 +74,7 @@ Page {
 
                 SettingRow {
                     label: "Microphone"
-                    AppComboBox {
-                        width: 240
-                        textAlignment: Text.AlignRight
+                    Select {
                         model: settings.microphones
                         currentIndex: Math.max(0, model.indexOf(settings.values.microphone))
                         onActivated: index => settings.choose("microphone", index === 0 ? null : model[index])
@@ -80,9 +88,7 @@ Page {
                 SettingRow {
                     label: "Language"
                     description: "Language of your lectures"
-                    AppComboBox {
-                        width: 240
-                        textAlignment: Text.AlignRight
+                    Select {
                         model: settings.languages
                         currentIndex: Math.max(0, model.indexOf(settings.values.language))
                         onActivated: index => settings.choose("language", model[index])
@@ -91,9 +97,7 @@ Page {
                 SettingRow {
                     label: "Model"
                     description: "Larger models are more accurate but slower"
-                    AppComboBox {
-                        width: 240
-                        textAlignment: Text.AlignRight
+                    Select {
                         enabled: settings.installing === ""
                         model: settings.models
                         textRole: "label"
@@ -105,9 +109,7 @@ Page {
                 SettingRow {
                     label: "Live model"
                     description: "A smaller model for the text shown while recording, so it appears sooner. The final transcript uses the model above"
-                    AppComboBox {
-                        width: 240
-                        textAlignment: Text.AlignRight
+                    Select {
                         enabled: settings.installing === ""
                         model: settings.liveModels
                         textRole: "label"
@@ -119,9 +121,7 @@ Page {
                 SettingRow {
                     label: "Transcription order"
                     description: "Oldest first: the one that joined the queue first goes first. Newest first: the latest one goes first. The waiting ones can still be dragged in the Queue page"
-                    AppComboBox {
-                        width: 240
-                        textAlignment: Text.AlignRight
+                    Select {
                         model: settings.queueOrders
                         textRole: "label"
                         valueRole: "name"
@@ -159,9 +159,7 @@ Page {
                 SettingRow {
                     label: "Device"
                     description: "auto: a discrete GPU, else the CPU. gpu: discrete GPU. igpu: integrated GPU (experimental, may freeze some computers)"
-                    AppComboBox {
-                        width: 240
-                        textAlignment: Text.AlignRight
+                    Select {
                         model: settings.devices
                         currentIndex: Math.max(0, model.indexOf(settings.values.device))
                         onActivated: index => settings.choose("device", model[index])
@@ -197,9 +195,7 @@ Page {
 
                 SettingRow {
                     label: "Theme"
-                    AppComboBox {
-                        width: 240
-                        textAlignment: Text.AlignRight
+                    Select {
                         model: ["System", "Light", "Dark"]
                         currentIndex: Math.max(0, page.appearances.indexOf(settings.values.appearance || "system"))
                         onActivated: index => settings.choose("appearance", page.appearances[index])

@@ -11,6 +11,21 @@ ComboBox {
     font.pixelSize: Theme.fontBody
     property int textAlignment: Text.AlignLeft
 
+    // As wide as the widest option, so that it fits without leaving a gap beside the others.
+    implicitWidth: leftPadding + widestOption + rightPadding
+    readonly property real widestOption: {
+        const options = box.model  // measured again whenever the options change
+        let widest = 0
+        for (let i = 0; i < count; ++i)
+            widest = Math.max(widest, metrics.advanceWidth(textAt(i)))
+        return Math.ceil(widest)
+    }
+
+    FontMetrics {
+        id: metrics
+        font: box.font
+    }
+
     contentItem: AppText {
         text: box.displayText
         elide: Text.ElideRight
@@ -57,9 +72,11 @@ ComboBox {
         }
     }
 
+    // As wide as the widest option even when the box is narrower, growing towards the left.
     popup: Popup {
+        x: box.width - width
         y: box.height + Theme.spaceXs
-        width: box.width
+        width: Math.max(box.width, box.implicitWidth)
         implicitHeight: Math.min(contentItem.implicitHeight + 2 * padding, 320)
         padding: Theme.spaceXs
 
