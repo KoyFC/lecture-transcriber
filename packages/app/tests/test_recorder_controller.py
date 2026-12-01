@@ -29,8 +29,11 @@ for line in sys.stdin:
         send(segment('r1', ' Hello'))
         send(segment('other', 'No'))
     elif r['cmd'] == 'record.stop':
+        send({'event': 'status', 'id': 'r1', 'status': 'transcribing'})
         send({'id': r['id'], 'ok': True, 'result': None})
         send({'event': 'progress', 'id': 'r1', 'stage': 'final', 'done': 5, 'total': 10})
+    elif r['cmd'] == 'finish':
+        send({'event': 'status', 'id': 'r1', 'status': 'done'})
 """
 
 
@@ -57,9 +60,15 @@ def test_it_follows_a_recording_from_start_to_final_pass(qt_app: QGuiApplication
     assert recorder.engineState == "ready"
     assert recorder.level == pytest.approx(0.5)
     recorder.stop()
+    assert recorder.stopping  # shown at once, before the daemon has answered
     wait_until(lambda: recorder.progress == pytest.approx(0.5))
     assert not recorder.recording
+    assert not recorder.stopping
+    assert recorder.transcribing
     assert recorder.level == 0.0
+    core.call("finish", {}, lambda reply: None)
+    wait_until(lambda: not recorder.transcribing)
+    assert recorder.progress == -1.0
     core.shutdown()
 
 

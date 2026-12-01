@@ -57,8 +57,9 @@ Page {
                 onClicked: importDialog.open()
             }
             AppButton {
+                enabled: !recorder.stopping
                 kind: recorder.recording ? "danger" : "record"
-                text: recorder.recording ? "Stop" : "Record"
+                text: recorder.stopping ? "Stopping…" : recorder.recording ? "Stop" : "Record"
                 icon.source: recorder.recording ? "" : Theme.icon("mic")
                 onClicked: recorder.recording ? recorder.stop() : recorder.start("Recording", page.subjectId)
             }
@@ -70,16 +71,17 @@ Page {
 
         ColumnLayout {
             Layout.fillWidth: true
-            visible: recorder.progress >= 0
+            visible: recorder.transcribing
             spacing: Theme.spaceSm
 
             AppText {
                 role: "caption"
                 color: Theme.textSecondary
-                text: "Finishing the transcript…"
+                text: recorder.progress < 0 ? "Starting the transcription…" : "Transcribing…"
             }
             AppProgressBar {
                 Layout.fillWidth: true
+                indeterminate: recorder.progress < 0
                 value: recorder.progress
             }
         }

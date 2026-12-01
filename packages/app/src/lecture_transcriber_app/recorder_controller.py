@@ -16,6 +16,8 @@ class RecorderController(QObject):
         super().__init__(core)
         self._core = core
         self._recording = False
+        self._stopping = False  # stop was pressed and the daemon has not finished the recording
+        self._transcribing = False  # the final pass of the recording runs
         self._recording_id = ""
         self._level = 0.0
         self._live_text = ""
@@ -27,6 +29,14 @@ class RecorderController(QObject):
     @Property(bool, notify=changed)  # type: ignore[arg-type]
     def recording(self) -> bool:
         return self._recording
+
+    @Property(bool, notify=changed)  # type: ignore[arg-type]
+    def stopping(self) -> bool:
+        return self._stopping
+
+    @Property(bool, notify=changed)  # type: ignore[arg-type]
+    def transcribing(self) -> bool:
+        return self._transcribing
 
     @Property(float, notify=changed)  # type: ignore[arg-type]
     def level(self) -> float:
@@ -56,6 +66,10 @@ class RecorderController(QObject):
 
     @Slot()
     def stop(self) -> None:
+        if self._stopping:
+            return
+        self._stopping = True
+        self.changed.emit()
         self._core.call("record.stop", {}, self._on_stopped)
 
     def _on_started(self, reply: dict[str, Any]) -> None:
@@ -67,7 +81,7 @@ class RecorderController(QObject):
         self.changed.emit()
 
     def _on_stopped(self, reply: dict[str, Any]) -> None:
-        self._recording, self._level = False, 0.0
+        self._recording, self._stopping, self._level = False, False, 0.0
         self._message = "" if reply["ok"] else reply["error"]
         self.changed.emit()
 
@@ -79,11 +93,10 @@ class RecorderController(QObject):
                 self._live_text += event["text"].strip() + " "
             case "progress" if event["stage"] == "final" and event["id"] == self._recording_id:
                 self._progress = event["done"] / max(event["total"], 1.0)
-            case "status" if event["id"] == self._recording_id and event["status"] in (
-                "done",
-                "failed",
-            ):
-                self._progress = -1.0
+            case "status" if event["id"] == self._recording_id:
+                self._transcribing = event["status"] == "transcribing"
+                if not self._transcribing:
+                    self._progress = -1.0
             case "engine":
                 self._engine_state = event["state"]
             case "error":

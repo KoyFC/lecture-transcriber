@@ -38,6 +38,7 @@ OpenSource = Callable[[Recording, str | None], AudioSource]
 _SLOW_COMMANDS = {
     "install",
     "engines.install",
+    "record.stop",  # waits for the chunk being transcribed
 }  # answered from a thread so that other requests are not held up
 
 
