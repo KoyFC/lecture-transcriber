@@ -57,9 +57,9 @@ Page {
                 onClicked: importDialog.open()
             }
             AppButton {
-                enabled: !recorder.stopping
+                enabled: !recorder.stopping && !recorder.starting
                 kind: recorder.recording ? "danger" : "record"
-                text: recorder.stopping ? "Stopping…" : recorder.recording ? "Stop" : "Record"
+                text: recorder.stopping ? "Stopping…" : recorder.starting ? "Starting…" : recorder.recording ? "Stop" : "Record"
                 icon.source: recorder.recording ? "" : Theme.icon("mic")
                 onClicked: recorder.recording ? recorder.stop() : recorder.start("Recording", page.subjectId)
             }
