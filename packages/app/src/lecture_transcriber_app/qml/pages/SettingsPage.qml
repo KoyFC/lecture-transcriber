@@ -8,14 +8,11 @@ Page {
     id: page
     readonly property var appearances: ["system", "light", "dark"]
 
-    // The selects share one width: what the widest option of any of them needs, up to a limit.
-    // Longer options, like the names of some microphones, are cut there and shown whole in the list.
-    property real selectWidth: 0
-
+    // Each select is as wide as the option chosen, up to a limit. Longer options, like the names
+    // of some microphones, are cut there and shown whole in the list.
     component Select: AppComboBox {
-        width: Math.min(page.selectWidth, 200)
+        width: Math.min(implicitWidth, 200)
         textAlignment: Text.AlignRight
-        onImplicitWidthChanged: page.selectWidth = Math.max(page.selectWidth, implicitWidth)
     }
 
     title: "Settings"
