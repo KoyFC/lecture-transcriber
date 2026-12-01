@@ -347,6 +347,8 @@ Page {
         }
         AppMenuItem {
             text: "Delete…"
+            glyph: "trash"
+            destructive: true
             enabled: page.chosen.status !== "recording" && page.chosen.status !== "transcribing"
             onTriggered: confirmRemove.open()
         }
