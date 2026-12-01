@@ -38,6 +38,7 @@ OpenSource = Callable[[Recording, str | None], AudioSource]
 _SLOW_COMMANDS = {
     "install",
     "engines.install",
+    "record.stop",  # waits for the chunk being transcribed
 }  # answered from a thread so that other requests are not held up
 
 
@@ -189,7 +190,10 @@ class Daemon:
             )
         except EngineError:
             return []
-        return [{"name": d.name, "intel": d.intel} for d in parse_vulkan_devices(log)]
+        return [
+            {"name": d.name, "intel": d.intel, "integrated": d.integrated}
+            for d in parse_vulkan_devices(log)
+        ]
 
     # --- recordings ---
 

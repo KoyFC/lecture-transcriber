@@ -18,8 +18,10 @@ as a child process.
 ## Engines
 `whisper-server` comes in three builds: `cpu` and `vulkan`, downloaded on the first run, and the
 optional `openvino`, which the user downloads from Settings (it carries the OpenVINO runtime).
-`prepare_engine` picks one for the `auto` and `gpu` devices, in this order: a discrete Vulkan GPU,
-OpenVINO on an Intel GPU or CPU, and the CPU. It finds the Vulkan GPUs by starting that build and
+`prepare_engine` picks one by device: `auto` uses a discrete Vulkan GPU, else OpenVINO on an Intel
+CPU, else the CPU; `gpu` needs a discrete one; `igpu` needs an integrated one and runs OpenVINO on it
+if it is Intel (else Vulkan); `cpu` is the CPU. The integrated GPU is never chosen by itself: an Intel
+one hung the whole desktop under OpenVINO. It finds the Vulkan GPUs by starting that build and
 reading the device list it prints, and skips OpenVINO if it is not installed. OpenVINO only runs the
 encoder, so it also needs the model's encoder files next to the model
 (`ggml-<model>-encoder-openvino.xml` and `.bin`); the model catalog lists them and the store

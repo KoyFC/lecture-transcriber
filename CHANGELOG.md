@@ -11,11 +11,17 @@ All notable changes to Lecture Transcriber are written here, newest version firs
 
 ### Added
 - Settings > Appearance: the window follows the system light or dark mode, or is set to Light or Dark. It is saved as `appearance` in `settings.json` and the daemon's `settings.set` accepts it.
+- Settings > Device has a new `igpu` option for the integrated GPU: OpenVINO on it if it is an Intel one and OpenVINO is installed, else Vulkan. It is also accepted by `settings.set` and `--device`. The daemon's `devices.gpus` tells which GPUs are `integrated`, and Settings only offers `gpu` and `igpu` when the computer has such a GPU (a saved one is always shown).
 
 ### Changed
+- `auto` and `gpu` no longer use an integrated GPU: `auto` uses a discrete GPU, else the CPU (with OpenVINO if that is an Intel one), and `gpu` fails if there is no discrete GPU. Settings > Extra engines says OpenVINO uses the GPU only with `igpu`.
 - The window follows the new design: a sidebar with Recordings, Subjects and Settings, a status bar, restyled pages, a recording card with a moving level meter and the live transcript, an Export menu for the transcript and a restyled setup wizard.
 - Subject colors are the eight of the design. Subjects that already exist keep their color, and new ones are blue instead of black.
 - The Package and Engine Binaries workflows skip Windows unless the repository variable `WINDOWS_BUILDS` is `true`, while Smart App Control blocks the unsigned engine (#6). Releases have no Windows installer or engines meanwhile.
+
+### Fixed
+- Pressing Stop no longer leaves the window looking frozen: the button says "Stopping…" and the recording card "Saving the recording…" while the chunk being transcribed finishes, then a bar says "Starting the transcription…" and "Transcribing…" until the transcript is done. The daemon also answers other requests meanwhile.
+- The whole computer no longer freezes (black screen, forced power-off) when transcribing on an Intel integrated GPU: `auto` and `gpu` ran OpenVINO on it, and its driver (Xe with `intel-compute-runtime`) got stuck on a Core Ultra 7 258V under Fedora. Only the new `igpu` device does that now.
 
 ## v0.3.1 - 2026-11-30
 

@@ -36,7 +36,7 @@ for line in sys.stdin:
     if r['cmd'] == 'engines.list':
         result = [{'variant': 'openvino', 'size': 104857600, **openvino}]
     if r['cmd'] == 'devices.gpus':
-        result = [{'name': 'Intel Arc', 'intel': True}]
+        result = [{'name': 'Intel Arc', 'intel': True, 'integrated': True}]
     if r['cmd'] in ('settings.get', 'settings.set'):
         result = values
     if r['cmd'] == 'devices.microphones':
@@ -70,6 +70,10 @@ def models(settings: SettingsController) -> list[dict[str, Any]]:
 
 def engines(settings: SettingsController) -> list[dict[str, Any]]:
     return cast(list[dict[str, Any]], settings.engines)
+
+
+def devices(settings: SettingsController) -> list[str]:
+    return cast(list[str], settings.devices)
 
 
 def started() -> tuple[CoreClient, SettingsController]:
@@ -117,10 +121,29 @@ def test_the_system_default_microphone_is_saved_as_null(qt_app: QGuiApplication)
     core.shutdown()
 
 
+def test_only_the_gpu_devices_that_exist_are_offered(qt_app: QGuiApplication) -> None:
+    core, settings = started()
+    assert devices(settings) == ["auto", "cpu"]  # nothing is known about the GPUs yet
+    wait_until(lambda: "igpu" in devices(settings))
+    assert devices(settings) == ["auto", "igpu", "cpu"]  # the fake daemon has one integrated GPU
+    settings.choose("device", "gpu")
+    wait_until(lambda: values(settings).get("device") == "gpu")
+    assert devices(settings) == ["auto", "gpu", "igpu", "cpu"]  # a saved device stays in the list
+    core.shutdown()
+
+
+def test_the_engine_note_needs_an_intel_integrated_gpu(qt_app: QGuiApplication) -> None:
+    core, settings = started()
+    wait_until(lambda: any("igpu" in e["label"] for e in engines(settings)))
+    settings._gpus = [{"intel": True, "integrated": False}]  # pyright: ignore[reportPrivateUsage]
+    assert engines(settings)[0]["label"] == "openvino (100 MB)"
+    core.shutdown()
+
+
 def test_an_optional_engine_is_offered_downloaded_and_removed(qt_app: QGuiApplication) -> None:
     core, settings = started()
-    wait_until(lambda: any("suits your GPU" in e["label"] for e in engines(settings)))
-    assert engines(settings)[0]["label"] == "openvino (100 MB) - suits your GPU"
+    wait_until(lambda: any("igpu" in e["label"] for e in engines(settings)))
+    assert engines(settings)[0]["label"] == "openvino (100 MB) - uses the GPU only with igpu"
     settings.installEngine("openvino")
     wait_until(lambda: engines(settings)[0]["installed"])
     assert str(settings.installing) == ""

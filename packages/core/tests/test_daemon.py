@@ -128,6 +128,7 @@ def test_gpus_are_listed_once_the_model_is_installed(
     harness.call("settings.set", model="small")
     gpus = harness.call("devices.gpus")["result"]
     assert [g["intel"] for g in gpus] == [True, False]
+    assert [g["integrated"] for g in gpus] == [True, False]
 
 
 def test_models_list_hides_the_voice_activity_model(harness: Harness) -> None:

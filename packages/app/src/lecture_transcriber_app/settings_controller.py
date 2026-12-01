@@ -8,7 +8,6 @@ from lecture_transcriber_app.core_client import CoreClient
 
 _MEGABYTE = 1024 * 1024
 LANGUAGES = ["auto", "en", "es", "fr", "de", "it", "pt"]
-DEVICES = ["auto", "gpu", "cpu"]
 
 
 class SettingsController(QObject):
@@ -38,12 +37,13 @@ class SettingsController(QObject):
     @Property(list, notify=changed)  # type: ignore[arg-type]
     def engines(self) -> list[dict[str, Any]]:
         """The optional engines, each with a label and whether to suggest it for this computer."""
-        suits = any(gpu["intel"] for gpu in self._gpus)  # the only optional engine is OpenVINO
+        # the only optional engine is OpenVINO, which only runs on an Intel integrated GPU
+        suits = any(gpu["intel"] and gpu["integrated"] for gpu in self._gpus)
+        note = " - uses the GPU only with igpu" if suits else ""
         return [
             {
                 **engine,
-                "label": f"{engine['variant']} ({engine['size'] // _MEGABYTE} MB)"
-                + (" - suits your GPU" if suits else ""),
+                "label": f"{engine['variant']} ({engine['size'] // _MEGABYTE} MB)" + note,
             }
             for engine in self._engines
         ]
@@ -52,9 +52,22 @@ class SettingsController(QObject):
     def languages(self) -> list[str]:
         return LANGUAGES
 
-    @Property(list, constant=True)  # type: ignore[arg-type]
+    @Property(list, notify=changed)  # type: ignore[arg-type]
     def devices(self) -> list[str]:
-        return DEVICES
+        """The devices to offer: gpu and igpu only if there is such a GPU, or one is saved."""
+        chosen = self._values.get("device")
+        discrete = any(not gpu["integrated"] for gpu in self._gpus)
+        integrated = any(gpu["integrated"] for gpu in self._gpus)
+        return [
+            device
+            for device, offered in (
+                ("auto", True),
+                ("gpu", discrete),
+                ("igpu", integrated),
+                ("cpu", True),
+            )
+            if offered or device == chosen
+        ]
 
     @Property(dict, notify=changed)  # type: ignore[arg-type]
     def values(self) -> dict[str, Any]:

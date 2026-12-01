@@ -43,14 +43,14 @@ Card {
                 color: Theme.record
                 SequentialAnimation on opacity {
                     loops: Animation.Infinite
-                    running: panel.visible
+                    running: panel.visible && !recorder.stopping
                     NumberAnimation { to: 0.3; duration: 600 }
                     NumberAnimation { to: 1; duration: 600 }
                 }
             }
             AppText {
                 role: "heading"
-                text: "Recording"
+                text: recorder.stopping ? "Saving the recording…" : "Recording"
             }
             AppText {
                 color: Theme.textSecondary
