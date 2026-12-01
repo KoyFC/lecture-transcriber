@@ -27,7 +27,8 @@ class SettingsController(QObject):
         self._gpus: list[dict[str, Any]] = []
         self._gpus_asked = False  # the core has answered about the GPUs, with some or none
         self._installing = ""  # the model or engine being downloaded
-        self._progress = 0.0
+        self._installing_for = ""  # what it is downloaded for: a setting, or "engine"
+        self._progress = -1.0  # of the file being downloaded; -1 until the core reports it
         self._message = ""
         core.eventReceived.connect(self._on_event)
 
@@ -107,9 +108,23 @@ class SettingsController(QObject):
     def installing(self) -> str:
         return self._installing
 
+    @Property(str, notify=changed)  # type: ignore[arg-type]
+    def installingFor(self) -> str:
+        """What the download is for: "model", "live_model" or "engine"; empty if none."""
+        return self._installing_for
+
     @Property(float, notify=changed)  # type: ignore[arg-type]
     def progress(self) -> float:
+        """How much of the file being downloaded has arrived, 0 to 1; -1 while unknown."""
         return self._progress
+
+    @Property(str, notify=changed)  # type: ignore[arg-type]
+    def downloadLabel(self) -> str:
+        """What is being downloaded and how far it is, to show anywhere; empty if nothing."""
+        if not self._installing:
+            return ""
+        percent = f" {round(self._progress * 100)}%" if self._progress >= 0 else ""
+        return f"Downloading {self._installing}…{percent}"
 
     @Property(str, notify=changed)  # type: ignore[arg-type]
     def message(self) -> str:
@@ -145,30 +160,33 @@ class SettingsController(QObject):
         if any(m["name"] == model and m["installed"] for m in self._models):
             self.choose(setting, model)
             return
-        self._installing, self._progress, self._message = model, 0.0, ""
-        self.changed.emit()
+        self._start_download(model, setting)
         self._core.call(
             "install", {"model": model}, lambda reply: self._on_installed(setting, model, reply)
         )
 
     @Slot(str)
     def installEngine(self, variant: str) -> None:
-        self._installing, self._progress, self._message = variant, 0.0, ""
-        self.changed.emit()
+        self._start_download(variant, "engine")
         self._core.call("engines.install", {"variant": variant}, self._on_engine_changed)
+
+    def _start_download(self, item: str, purpose: str) -> None:
+        self._installing, self._installing_for = item, purpose
+        self._progress, self._message = -1.0, ""
+        self.changed.emit()
 
     @Slot(str)
     def removeEngine(self, variant: str) -> None:
         self._core.call("engines.remove", {"variant": variant}, self._on_engine_changed)
 
     def _on_engine_changed(self, reply: dict[str, Any]) -> None:
-        self._installing = ""
+        self._installing = self._installing_for = ""
         self._message = "" if reply["ok"] else reply["error"]
         self.load()
         self.changed.emit()
 
     def _on_installed(self, setting: str, model: str, reply: dict[str, Any]) -> None:
-        self._installing = ""
+        self._installing = self._installing_for = ""
         if reply["ok"]:
             self.load()
             self.choose(setting, model)

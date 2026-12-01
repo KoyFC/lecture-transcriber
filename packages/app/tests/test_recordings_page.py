@@ -238,6 +238,20 @@ def test_the_wheel_scrolls_the_settings_a_whole_step_per_notch(qt_app: QGuiAppli
     page.core.shutdown()
 
 
+def test_a_model_download_shows_in_its_row(qt_app: QGuiApplication) -> None:
+    page = Window()
+    page.run("show('settings')")
+    QTest.qWait(300)
+    download = page.named("modelDownload")
+    assert not download.isVisible()
+
+    settings = cast(Any, page.objects["settings"])
+    settings._start_download("medium", "model")  # pyright: ignore[reportPrivateUsage]
+    QTest.qWait(50)
+    assert download.isVisible()
+    page.core.shutdown()
+
+
 def test_the_recordings_are_shown_as_a_list_or_a_grid(qt_app: QGuiApplication) -> None:
     page = Window()
     wait_until(lambda: page.recordings.rowCount() == 40)

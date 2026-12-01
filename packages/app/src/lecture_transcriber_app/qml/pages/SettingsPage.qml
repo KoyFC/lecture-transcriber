@@ -94,25 +94,38 @@ Page {
                 SettingRow {
                     label: "Model"
                     description: "Larger models are more accurate but slower"
-                    Select {
-                        enabled: settings.installing === ""
-                        model: settings.models
-                        textRole: "label"
-                        valueRole: "name"
-                        currentIndex: indexOfValue(settings.values.model)
-                        onActivated: index => settings.chooseModel(model[index].name)
+                    RowLayout {
+                        Select {
+                            visible: settings.installingFor !== "model"
+                            enabled: settings.installing === ""
+                            model: settings.models
+                            textRole: "label"
+                            valueRole: "name"
+                            currentIndex: indexOfValue(settings.values.model)
+                            onActivated: index => settings.chooseModel(model[index].name)
+                        }
+                        DownloadProgress {
+                            objectName: "modelDownload"
+                            visible: settings.installingFor === "model"
+                        }
                     }
                 }
                 SettingRow {
                     label: "Live model"
                     description: "A smaller model for the text shown while recording, so it appears sooner. The final transcript uses the model above"
-                    Select {
-                        enabled: settings.installing === ""
-                        model: settings.liveModels
-                        textRole: "label"
-                        valueRole: "name"
-                        currentIndex: indexOfValue(settings.values.live_model || "")
-                        onActivated: index => settings.chooseLiveModel(model[index].name)
+                    RowLayout {
+                        Select {
+                            visible: settings.installingFor !== "live_model"
+                            enabled: settings.installing === ""
+                            model: settings.liveModels
+                            textRole: "label"
+                            valueRole: "name"
+                            currentIndex: indexOfValue(settings.values.live_model || "")
+                            onActivated: index => settings.chooseLiveModel(model[index].name)
+                        }
+                        DownloadProgress {
+                            visible: settings.installingFor === "live_model"
+                        }
                     }
                 }
                 SettingRow {
@@ -175,13 +188,22 @@ Page {
                         required property var modelData
                         label: modelData.label
 
-                        AppButton {
-                            enabled: settings.installing === ""
-                            kind: modelData.installed ? "danger" : "secondary"
-                            text: modelData.installed ? "Remove" : "Download"
-                            onClicked: modelData.installed
-                                ? settings.removeEngine(modelData.variant)
-                                : settings.installEngine(modelData.variant)
+                        RowLayout {
+                            readonly property bool downloading: settings.installingFor === "engine"
+                                && settings.installing === modelData.variant
+
+                            AppButton {
+                                visible: !parent.downloading
+                                enabled: settings.installing === ""
+                                kind: modelData.installed ? "danger" : "secondary"
+                                text: modelData.installed ? "Remove" : "Download"
+                                onClicked: modelData.installed
+                                    ? settings.removeEngine(modelData.variant)
+                                    : settings.installEngine(modelData.variant)
+                            }
+                            DownloadProgress {
+                                visible: parent.downloading
+                            }
                         }
                     }
                 }
@@ -208,21 +230,6 @@ Page {
                 }
             }
 
-            ColumnLayout {
-                Layout.fillWidth: true
-                visible: settings.installing !== ""
-                spacing: Theme.spaceSm
-
-                AppText {
-                    role: "caption"
-                    color: Theme.textSecondary
-                    text: "Downloading " + settings.installing
-                }
-                AppProgressBar {
-                    Layout.fillWidth: true
-                    value: settings.progress
-                }
-            }
             AppText {
                 Layout.fillWidth: true
                 visible: text !== ""

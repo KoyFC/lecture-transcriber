@@ -112,6 +112,22 @@ def test_choosing_a_missing_model_downloads_it_first(qt_app: QGuiApplication) ->
     core.shutdown()
 
 
+def test_a_download_says_what_it_is_for_and_how_far_it_is(qt_app: QGuiApplication) -> None:
+    core, settings = started()
+    wait_until(lambda: len(models(settings)) == 2)
+    settings.chooseModel("small")
+    assert str(settings.installingFor) == "model"
+    assert str(settings.downloadLabel) == "Downloading small…"  # nothing reported yet
+    core.eventReceived.emit(
+        {"event": "progress", "stage": "install", "item": "small", "done": 1, "total": 4}
+    )
+    assert str(settings.downloadLabel) == "Downloading small… 25%"
+    wait_until(lambda: values(settings).get("model") == "small")
+    assert str(settings.downloadLabel) == ""
+    assert str(settings.installingFor) == ""
+    core.shutdown()
+
+
 def test_the_live_model_is_optional_and_downloaded_when_missing(qt_app: QGuiApplication) -> None:
     core, settings = started()
     wait_until(lambda: len(models(settings)) == 2)

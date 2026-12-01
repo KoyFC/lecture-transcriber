@@ -246,7 +246,7 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     role: "caption"
                     elide: Text.ElideRight
-                    text: window.error || core.status
+                    text: window.error || settings.downloadLabel || core.status
                     color: window.error ? Theme.danger : Theme.textTertiary
                 }
                 RowLayout {
