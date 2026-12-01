@@ -9,7 +9,12 @@ All notable changes to Lecture Transcriber are written here, newest version firs
 
 ## vX.Y.Z
 
+### Added
+- Settings > Appearance: the window follows the system light or dark mode, or is set to Light or Dark. It is saved as `appearance` in `settings.json` and the daemon's `settings.set` accepts it.
+
 ### Changed
+- The window follows the new design: a sidebar with Recordings, Subjects and Settings, a status bar, restyled pages, a recording card with a moving level meter and the live transcript, an Export menu for the transcript and a restyled setup wizard.
+- Subject colors are the eight of the design. Subjects that already exist keep their color, and new ones are blue instead of black.
 - The Package and Engine Binaries workflows skip Windows unless the repository variable `WINDOWS_BUILDS` is `true`, while Smart App Control blocks the unsigned engine (#6). Releases have no Windows installer or engines meanwhile.
 
 ## v0.3.1 - 2026-11-30

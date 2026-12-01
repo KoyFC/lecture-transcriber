@@ -1,53 +1,194 @@
 import QtQuick
-import QtQuick.Controls
+import QtQuick.Controls.Basic
 import QtQuick.Layouts
+import "theme"
+import "controls"
+import "pages"
 
 ApplicationWindow {
-    width: 720
-    height: 520
+    id: window
+    property string section: "recordings"
+    readonly property string error: actions.message || recorder.message
+
+    width: 1100
+    height: 720
+    minimumWidth: 860
+    minimumHeight: 600
     visible: true
     title: "Lecture Transcriber"
+    color: Theme.bgApp
 
-    header: ToolBar {
-        RowLayout {
-            anchors.fill: parent
-            ToolButton {
-                text: "Back"
-                visible: stack.depth > 1
-                onClicked: stack.pop()
-            }
-            Label {
-                Layout.fillWidth: true
-                text: stack.currentItem ? stack.currentItem.title : ""
-                font.bold: true
-            }
-            ToolButton {
-                text: "Subjects"
-                visible: stack.depth === 1
-                onClicked: stack.push("SubjectsPage.qml")
-            }
-            ToolButton {
-                text: "Settings"
-                visible: stack.depth === 1
-                onClicked: stack.push("SettingsPage.qml")
-            }
+    // The default parts of the controls (menus, popups, dialogs, scroll bars) read the palette.
+    palette {
+        window: Theme.bgApp
+        windowText: Theme.textPrimary
+        base: Theme.bgInput
+        text: Theme.textPrimary
+        button: Theme.bgInput
+        buttonText: Theme.textPrimary
+        highlight: Theme.accent
+        highlightedText: Theme.textOnAccent
+        placeholderText: Theme.textTertiary
+        mid: Theme.borderStrong
+        light: Theme.bgSurface
+        dark: Theme.borderStrong
+        toolTipBase: Theme.bgApp
+        toolTipText: Theme.textPrimary
+    }
+
+    Binding {
+        target: Theme
+        property: "mode"
+        value: settings.values.appearance || "system"
+    }
+
+    // The settings are needed here, not only in the Settings page: they hold the appearance.
+    Connections {
+        target: core
+        function onReady() {
+            settings.load()
         }
     }
 
-    footer: Label {
-        padding: 6
-        text: actions.message || core.status
-        color: actions.message ? "firebrick" : palette.windowText
-        opacity: actions.message ? 1 : 0.6
+    function show(name) {
+        section = name
+        const pages = { recordings: recordingsPage, subjects: subjectsPage, settings: settingsPage }
+        stack.replace(null, pages[name], {}, StackView.Immediate)
     }
 
-    StackView {
-        id: stack
+    function openRecording(recordingId, start) {
+        transcript.open(recordingId, start)
+        stack.push(transcriptPage)
+    }
+
+    Component {
+        id: recordingsPage
+        RecordingsPage {
+            onOpened: (recordingId, start) => window.openRecording(recordingId, start)
+        }
+    }
+    Component {
+        id: transcriptPage
+        TranscriptPage {
+            onBack: stack.pop()
+        }
+    }
+    Component {
+        id: subjectsPage
+        SubjectsPage {}
+    }
+    Component {
+        id: settingsPage
+        SettingsPage {}
+    }
+
+    ColumnLayout {
         anchors.fill: parent
-        initialItem: RecordingsPage {
-            onOpened: (recordingId, start) => {
-                transcript.open(recordingId, start)
-                stack.push("RecordingPage.qml")
+        spacing: 0
+
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            spacing: 0
+
+            Rectangle {
+                Layout.preferredWidth: 220
+                Layout.fillHeight: true
+                color: Theme.bgSidebar
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: Theme.spaceLg
+                    spacing: Theme.spaceXs
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: Theme.spaceSm
+                        Layout.bottomMargin: Theme.spaceXl
+                        spacing: Theme.spaceMd
+
+                        Rectangle {
+                            Layout.preferredWidth: 32
+                            Layout.preferredHeight: 32
+                            radius: Theme.radiusMd
+                            color: Theme.accent
+
+                            Icon {
+                                anchors.centerIn: parent
+                                glyph: "mic"
+                                color: Theme.textOnAccent
+                            }
+                        }
+                        AppText {
+                            Layout.fillWidth: true
+                            role: "bodyStrong"
+                            text: "Lecture Transcriber"
+                            elide: Text.ElideRight
+                        }
+                    }
+
+                    NavItem {
+                        Layout.fillWidth: true
+                        glyph: "mic"
+                        text: "Recordings"
+                        current: window.section === "recordings"
+                        onClicked: window.show("recordings")
+                    }
+                    NavItem {
+                        Layout.fillWidth: true
+                        glyph: "tag"
+                        text: "Subjects"
+                        current: window.section === "subjects"
+                        onClicked: window.show("subjects")
+                    }
+                    NavItem {
+                        Layout.fillWidth: true
+                        glyph: "sliders"
+                        text: "Settings"
+                        current: window.section === "settings"
+                        onClicked: window.show("settings")
+                    }
+                    Item { Layout.fillHeight: true }
+                }
+            }
+
+            Rectangle {
+                Layout.preferredWidth: 1
+                Layout.fillHeight: true
+                color: Theme.borderDefault
+            }
+
+            StackView {
+                id: stack
+                clip: true
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                initialItem: recordingsPage
+            }
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: 32
+            color: Theme.bgSidebar
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: Theme.spaceLg
+                anchors.rightMargin: Theme.spaceLg
+
+                AppText {
+                    Layout.fillWidth: true
+                    role: "caption"
+                    elide: Text.ElideRight
+                    text: window.error || core.status
+                    color: window.error ? Theme.danger : Theme.textTertiary
+                }
+                AppText {
+                    role: "caption"
+                    color: Theme.textTertiary
+                    text: recorder.engineState
+                }
             }
         }
     }

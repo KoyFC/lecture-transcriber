@@ -1,0 +1,296 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import QtQuick.Layouts
+import QtQuick.Dialogs
+import "../theme"
+import "../controls"
+import "../recording"
+
+Page {
+    id: page
+    signal opened(string recordingId, real start)
+    property string subjectId: ""  // the subject new recordings get
+    property string filterId: ""  // the subject the list and the search are limited to
+    readonly property bool searching: searchField.text.trim() !== ""
+
+    function runSearch() {
+        search.search(searchField.text, filterId)
+    }
+    title: "Recordings"
+
+    Connections {
+        target: subjects
+        function onChanged() {
+            // The subject being filtered on was deleted.
+            if (page.filterId !== "" && !subjects.items.some(s => s.id === page.filterId)) {
+                page.filterId = ""
+                recordings.setFilter("")
+            }
+        }
+    }
+
+    ColumnLayout {
+        anchors.fill: parent
+        anchors.topMargin: Theme.spaceXl
+        anchors.bottomMargin: Theme.spaceXl
+        anchors.leftMargin: Theme.space2xl
+        anchors.rightMargin: Theme.space2xl
+        spacing: Theme.spaceXl
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Theme.spaceSm
+
+            AppText {
+                Layout.fillWidth: true
+                role: "title"
+                text: "Recordings"
+            }
+            SubjectBox {
+                subjectId: page.subjectId
+                onPicked: id => page.subjectId = id
+            }
+            AppButton {
+                text: "Import"
+                icon.source: Theme.icon("upload")
+                enabled: !recorder.recording
+                onClicked: importDialog.open()
+            }
+            AppButton {
+                kind: recorder.recording ? "danger" : "record"
+                text: recorder.recording ? "Stop" : "Record"
+                icon.source: recorder.recording ? "" : Theme.icon("mic")
+                onClicked: recorder.recording ? recorder.stop() : recorder.start("Recording", page.subjectId)
+            }
+        }
+
+        RecordingPanel {
+            Layout.fillWidth: true
+        }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            visible: recorder.progress >= 0
+            spacing: Theme.spaceSm
+
+            AppText {
+                role: "caption"
+                color: Theme.textSecondary
+                text: "Finishing the transcript…"
+            }
+            AppProgressBar {
+                Layout.fillWidth: true
+                value: recorder.progress
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Theme.spaceSm
+
+            AppTextField {
+                id: searchField
+                Layout.fillWidth: true
+                glyph: "search"
+                placeholderText: "Search transcripts"
+                onTextChanged: page.runSearch()
+            }
+            SubjectBox {
+                emptyName: "All subjects"
+                subjectId: page.filterId
+                onPicked: id => {
+                    page.filterId = id
+                    recordings.setFilter(id)
+                    page.runSearch()
+                }
+            }
+        }
+
+        Item {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: page.searching
+
+            ListView {
+                id: hits
+                anchors.fill: parent
+                model: search
+                clip: true
+                spacing: Theme.spaceSm
+
+                delegate: ItemDelegate {
+                    id: hit
+                    width: ListView.view.width
+                    leftPadding: Theme.spaceLg
+                    rightPadding: Theme.spaceLg
+                    topPadding: Theme.spaceMd
+                    bottomPadding: Theme.spaceMd
+                    onClicked: page.opened(model.id, model.start)
+
+                    background: Rectangle {
+                        radius: Theme.radiusMd
+                        color: hit.hovered ? Theme.bgSurfaceHover : Theme.bgApp
+                        border.color: Theme.borderDefault
+                    }
+                    contentItem: ColumnLayout {
+                        spacing: Theme.spaceXs
+
+                        RowLayout {
+                            spacing: Theme.spaceSm
+
+                            SubjectDot {
+                                visible: model.color !== ""
+                                subjectColor: model.color
+                            }
+                            AppText {
+                                Layout.fillWidth: true
+                                role: "bodyStrong"
+                                text: model.title
+                                elide: Text.ElideRight
+                            }
+                            AppText {
+                                role: "captionStrong"
+                                color: Theme.accent
+                                text: model.time
+                            }
+                        }
+                        AppText {
+                            Layout.fillWidth: true
+                            color: Theme.textSecondary
+                            text: model.text
+                            textFormat: Text.StyledText
+                            wrapMode: Text.Wrap
+                        }
+                    }
+                }
+            }
+            AppText {
+                anchors.centerIn: parent
+                visible: hits.count === 0
+                color: Theme.textSecondary
+                text: "Nothing found"
+            }
+        }
+
+        Item {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: !page.searching
+
+            ListView {
+                id: list
+                anchors.fill: parent
+                model: recordings
+                clip: true
+                spacing: Theme.spaceSm
+
+                delegate: ItemDelegate {
+                    id: row
+                    width: ListView.view.width
+                    leftPadding: Theme.spaceLg
+                    rightPadding: Theme.spaceLg
+                    topPadding: Theme.spaceMd
+                    bottomPadding: Theme.spaceMd
+                    onClicked: page.opened(model.id, -1)
+
+                    background: Rectangle {
+                        radius: Theme.radiusMd
+                        color: row.hovered ? Theme.bgSurfaceHover : Theme.bgApp
+                        border.color: Theme.borderDefault
+                    }
+                    contentItem: RowLayout {
+                        spacing: Theme.spaceLg
+
+                        Rectangle {
+                            Layout.preferredWidth: 4
+                            Layout.preferredHeight: 36
+                            radius: 2
+                            color: model.subjectColor !== "" ? model.subjectColor : Theme.borderStrong
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: Theme.spaceXs
+
+                            AppText {
+                                Layout.fillWidth: true
+                                role: "bodyStrong"
+                                text: model.title
+                                elide: Text.ElideRight
+                            }
+                            RowLayout {
+                                spacing: Theme.spaceSm
+
+                                AppText {
+                                    role: "caption"
+                                    color: Theme.textSecondary
+                                    text: model.subjectName || "No subject"
+                                }
+                                AppText {
+                                    role: "caption"
+                                    color: Theme.textTertiary
+                                    text: "·"
+                                }
+                                AppText {
+                                    role: "caption"
+                                    color: Theme.textTertiary
+                                    text: model.created
+                                }
+                            }
+                        }
+                        AppText {
+                            role: "captionStrong"
+                            color: Theme.textSecondary
+                            text: model.duration
+                        }
+                        StatusBadge {
+                            status: model.status
+                        }
+                    }
+                }
+            }
+            ColumnLayout {
+                anchors.centerIn: parent
+                visible: !recordings.loaded
+                spacing: Theme.spaceMd
+
+                AppText {
+                    Layout.alignment: Qt.AlignHCenter
+                    color: Theme.textSecondary
+                    text: "Loading recordings…"
+                }
+                AppProgressBar {
+                    Layout.preferredWidth: 200
+                    indeterminate: true
+                }
+            }
+            ColumnLayout {
+                anchors.centerIn: parent
+                visible: recordings.loaded && list.count === 0
+                spacing: Theme.spaceMd
+
+                Icon {
+                    Layout.alignment: Qt.AlignHCenter
+                    glyph: "mic"
+                    size: 40
+                    color: Theme.textTertiary
+                }
+                AppText {
+                    Layout.alignment: Qt.AlignHCenter
+                    role: "heading"
+                    text: "No recordings yet"
+                }
+                AppText {
+                    Layout.alignment: Qt.AlignHCenter
+                    color: Theme.textSecondary
+                    text: "Press Record or import an audio or video file."
+                }
+            }
+        }
+    }
+
+    FileDialog {
+        id: importDialog
+        title: "Import audio or video"
+        onAccepted: actions.importFile(selectedFile, page.subjectId)
+    }
+}

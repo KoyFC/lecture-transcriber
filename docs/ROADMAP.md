@@ -23,7 +23,7 @@ Done when the app starts the engine, sends it a test clip and gets text back.
 
 ## Design
 Not tied to a phase.
-- [ ] Design the main screen and the color system in Figma
+- [x] Design the main screen and the color system in Figma
 
 ## Phase 1 · Transcribe well
 Done when a 2-hour lecture comes out as a reliable transcript, with no crashes and no lost audio. The two-hour synthetic run still fails three of its checks: #4.
@@ -41,7 +41,7 @@ Done when a 2-hour lecture comes out as a reliable transcript, with no crashes a
 
 ## Phase 2 · Subjects
 - [x] Create subjects and assign recordings by hand
-- [x] A color per subject (black by default, can be turned off)
+- [x] A color per subject (blue by default, can be turned off)
 - [x] A rebuildable SQLite index of the recordings
 - [x] Full-text search across transcripts
 
