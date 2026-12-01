@@ -19,6 +19,7 @@ Flickable {
         id: label
         width: view.width
         wrapMode: Text.Wrap
+        font.pixelSize: Theme.fontHeading
     }
     AppText {
         visible: label.text === ""

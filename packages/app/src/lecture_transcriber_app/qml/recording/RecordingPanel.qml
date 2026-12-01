@@ -44,7 +44,8 @@ Card {
         }
         LiveTranscript {
             Layout.fillWidth: true
-            Layout.preferredHeight: 120
+            Layout.fillHeight: true
+            Layout.minimumHeight: 120
             text: recorder.liveText
         }
     }
