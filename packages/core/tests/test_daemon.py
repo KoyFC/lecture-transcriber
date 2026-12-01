@@ -185,6 +185,7 @@ def test_unfinished_recordings_fail_when_there_is_no_model_to_transcribe_them(
     stuck = RecordingStore(tmp_path / "recordings").create("Stuck", "mic")
 
     harness = Harness(tmp_path, audio_file)
+    harness.wait_for_status("failed")
     harness.daemon.shutdown()
 
     meta = Recording(stuck.folder).meta

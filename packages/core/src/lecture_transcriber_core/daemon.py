@@ -31,6 +31,7 @@ from lecture_transcriber_core.recorder import LiveRecording, final_pass, open_mi
 from lecture_transcriber_core.recordings import Recording, RecordingStore
 from lecture_transcriber_core.settings import Settings
 from lecture_transcriber_core.subjects import DEFAULT_COLOR, SubjectStore
+from lecture_transcriber_core.transcription_queue import Job, State, TranscriptionQueue
 
 Emit = Callable[[dict[str, Any]], None]
 OpenSource = Callable[[Recording, str | None], AudioSource]
@@ -73,20 +74,16 @@ class Daemon:
         self._live: LiveRecording | None = None
         self._live_launch: EngineLaunch | None = None
         self._live_recording: Recording | None = None
-        self._one_pass_at_a_time = threading.Lock()  # each final pass loads the model
+        self._queue = TranscriptionQueue(self._queue_changed)  # each final pass loads the model
         self._busy: dict[str, Recording] = {}  # recording or transcribing: the one live copy
         self._resume_unfinished()
         index.sync(recordings)
 
     def _resume_unfinished(self) -> None:
         """Run the final pass of recordings a crash or a kill left recording or transcribing."""
-        for recording in self._recordings.repair_unfinished():
-            meta = recording.meta
-            try:
-                self._in_background(recording, self._launch(), lambda: None)
-            except ValueError as exc:  # no model chosen or installed: it cannot be transcribed yet
-                meta.status, meta.error = "failed", str(exc)
-                recording.save_meta()
+        # The newest goes into the queue last, so it is the first to run.
+        for recording in sorted(self._recordings.repair_unfinished(), key=lambda r: r.meta.created):
+            self._enqueue(recording, self._launch, lambda: None)
 
     def handle(self, request: dict[str, Any]) -> None:
         """Run one request and send its reply."""
@@ -348,7 +345,7 @@ class Daemon:
             raise ValueError("there is no recording in progress")
         live.stop()
         self._live = None
-        self._in_background(recording, launch, lambda: None)
+        self._enqueue(recording, lambda: launch, lambda: None)
 
     def _cmd_import(
         self, path: str, title: str | None = None, subject: str | None = None
@@ -360,7 +357,9 @@ class Daemon:
             self._subjects.get(subject)
         launch = self._launch()
         recording = self._new_recording(title or source.stem, "import", launch, subject)
-        self._in_background(recording, launch, lambda: import_audio(source, recording, self._emit))
+        self._enqueue(
+            recording, lambda: launch, lambda: import_audio(source, recording, self._emit)
+        )
         return {"id": recording.meta.id}
 
     def _cmd_recording_retry(self, id: str) -> None:
@@ -370,30 +369,47 @@ class Daemon:
             or not recording.wav_path.exists()
         ):
             raise ValueError("this recording has nothing left to transcribe")
-        self._in_background(recording, self._launch(), lambda: None)
+        self._enqueue(recording, self._launch, lambda: None)
 
-    def _in_background(
-        self, recording: Recording, launch: EngineLaunch, prepare: Callable[[], None]
+    def _cmd_queue_list(self) -> State:
+        return self._queue.state()
+
+    def _queue_changed(self, state: State) -> None:
+        self._emit({"event": "queue", **state})
+
+    def _enqueue(
+        self,
+        recording: Recording,
+        launch: Callable[[], EngineLaunch],
+        prepare: Callable[[], None],
     ) -> None:
-        """Run ``prepare`` and then the final pass on a thread, reporting the status."""
+        """Queue the final pass of ``recording`` (after ``prepare``); ``launch`` runs when its turn
+        comes, and a recording that cannot be transcribed is marked failed instead."""
+        meta = recording.meta
 
-        def work() -> None:
-            with self._one_pass_at_a_time:
-                meta = recording.meta
-                try:
-                    prepare()
-                    self._status(recording, "transcribing")
-                    final_pass(recording, launch.make, meta.language, self._emit)
-                except Exception as exc:
-                    meta.status, meta.error = "failed", str(exc)
-                    recording.save_meta()
-                    self._emit({"event": "error", "message": f"{meta.title}: {exc}"})
-                self._status(recording, meta.status)
-            self._busy.pop(recording.meta.id, None)
+        def run() -> None:
+            try:
+                prepare()
+                self._status(recording, "transcribing")
+                final_pass(recording, launch().make, meta.language, self._emit)
+            except Exception as exc:
+                meta.status, meta.error = "failed", str(exc)
+                recording.save_meta()
+                self._emit({"event": "error", "message": f"{meta.title}: {exc}"})
+            self._status(recording, meta.status)
+            self._busy.pop(meta.id, None)
 
-        self._busy[recording.meta.id] = recording
-        self._status(recording, recording.meta.status)
-        threading.Thread(target=work, daemon=True).start()
+        previous = meta.status
+        meta.status = "transcribing"
+        recording.save_meta()
+        self._busy[meta.id] = recording
+        try:
+            self._queue.add(Job(recording, run))
+        except ValueError:
+            meta.status = previous
+            recording.save_meta()
+            raise
+        self._status(recording, "transcribing")
 
     def _status(self, recording: Recording, status: str) -> None:
         self._index.update(recording)
