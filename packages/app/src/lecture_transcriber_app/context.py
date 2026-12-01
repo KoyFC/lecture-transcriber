@@ -11,7 +11,6 @@ from lecture_transcriber_app.settings_controller import SettingsController
 from lecture_transcriber_app.subjects_controller import SubjectsController
 from lecture_transcriber_app.wizard_controller import WizardController
 
-
 HISTORY_SIZE = 20  # the transcriptions the Queue page lists as history
 
 
