@@ -139,6 +139,7 @@ def test_the_list_keeps_its_scroll_when_a_recording_is_opened_and_closed(
 def test_the_wheel_scrolls_a_whole_step_per_notch(qt_app: QGuiApplication) -> None:
     page = Window()
     wait_until(lambda: page.recordings.rowCount() == 40)
+    QTest.qWait(200)  # the window is laid out
     lst = page.named("recordingsList")
     center = lst.mapToScene(lst.boundingRect().center())
 
