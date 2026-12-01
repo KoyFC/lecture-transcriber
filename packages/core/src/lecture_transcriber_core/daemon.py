@@ -291,6 +291,31 @@ class Daemon:
         recording.save_meta()
         self._index.update(recording)
 
+    def _cmd_recording_rename(self, id: str, title: str) -> None:
+        title = title.strip()
+        if not title:
+            raise ValueError("the title cannot be empty")
+        recording = self._recording(id)
+        recording.meta.title = title
+        recording.save_meta()
+        self._status(recording, recording.meta.status)
+        self._queue_changed(self._queue.state())
+
+    def _cmd_recording_delete(self, id: str) -> None:
+        recording_now = self._live_recording if self._live is not None else None
+        if recording_now is not None and recording_now.meta.id == id:
+            raise ValueError("this recording is in progress")
+        queued = {item["id"]: item["state"] for item in self._queue.state()["items"]}
+        if queued.get(id) == "running":
+            raise ValueError("this recording is being transcribed")
+        if id in queued:
+            self._queue.remove(id)
+        self._busy.pop(id, None)
+        self._recordings.delete(id)
+        self._index.remove(id)
+        self._emit({"event": "status", "id": id, "status": "deleted"})
+        self._queue_changed(self._queue.state())
+
     def _launch(self, model_name: str | None = None) -> EngineLaunch:
         settings = self._settings
         if settings.model is None:

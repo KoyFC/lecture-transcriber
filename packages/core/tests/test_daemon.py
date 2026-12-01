@@ -444,3 +444,83 @@ def test_a_recording_left_out_of_the_queue_stays_out_when_the_daemon_restarts(
 
     assert state["items"] == []
     assert [p["id"] for p in state["pending"]] == [left_out.meta.id]
+
+
+def _hold_final_passes(monkeypatch: pytest.MonkeyPatch) -> threading.Event:
+    gate = threading.Event()
+
+    def slow_final_pass(recording: Recording, make: Any, language: str, emit: Any) -> None:
+        gate.wait(10)
+        recording.meta.status = "done"
+        recording.save_meta()
+
+    monkeypatch.setattr("lecture_transcriber_core.daemon.final_pass", slow_final_pass)
+    return gate
+
+
+def _record_twice(harness: Harness) -> tuple[str, str]:
+    harness.call("settings.set", model="small", device="cpu")
+    ids: list[str] = []
+    for _ in range(2):
+        ids.append(harness.call("record.start")["result"]["id"])
+        harness.call("record.stop")
+    first, second = ids
+    return first, second
+
+
+def test_a_recording_can_be_renamed_also_while_it_waits(
+    harness: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gate = _hold_final_passes(monkeypatch)
+    _first, second = _record_twice(harness)
+    assert harness.call("recording.rename", id=second, title="  ")["ok"] is False
+    assert harness.call("recording.rename", id=second, title=" Physics ")["ok"] is True
+    titles = {i["id"]: i["title"] for i in harness.call("queue.list")["result"]["items"]}
+    assert titles[second] == "Physics"
+    gate.set()
+    harness.wait_for_status("done")
+    harness.wait_for_status("done")
+    listed = {r["id"]: r["title"] for r in harness.call("recordings.list")["result"]}
+    assert listed[second] == "Physics"  # the final pass did not bring back the old title
+
+
+def test_a_waiting_recording_is_deleted_and_leaves_the_queue(
+    harness: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gate = _hold_final_passes(monkeypatch)
+    first, second = _record_twice(harness)
+    assert harness.call("recording.delete", id=first)["ok"] is False  # it is transcribing
+    assert harness.call("recording.delete", id=second)["ok"] is True
+    assert [i["id"] for i in harness.call("queue.list")["result"]["items"]] == [first]
+    assert [r["id"] for r in harness.call("recordings.list")["result"]] == [first]
+    gate.set()
+    harness.wait_for_status("done")
+
+
+def test_the_recording_in_progress_cannot_be_deleted_but_the_previous_one_can(
+    harness: Harness, audio_file: Path
+) -> None:
+    harness.call("settings.set", model="small", language="en", device="cpu")
+    old = harness.call("import", path=str(audio_file))["result"]["id"]
+    harness.wait_for_status("done")
+    live = harness.call("record.start")["result"]["id"]
+    assert harness.call("recording.delete", id=live)["ok"] is False
+    assert harness.call("recording.delete", id=old)["ok"] is True
+    harness.call("record.stop")
+    harness.wait_for_status("done")
+    assert [r["id"] for r in harness.call("recordings.list")["result"]] == [live]
+
+
+def test_deleting_a_recording_removes_its_files_and_search_hits(
+    harness: Harness, audio_file: Path
+) -> None:
+    harness.call("settings.set", model="small", language="en", device="cpu")
+    recording = harness.call("import", path=str(audio_file))["result"]["id"]
+    harness.wait_for_status("done")
+    text = harness.call("recording.get", id=recording)["result"]["segments"][0]["text"]
+    word = text.split()[0].strip(".,")
+    assert harness.call("search", query=word)["result"]
+    assert harness.call("recording.delete", id=recording)["ok"] is True
+    assert harness.call("recordings.list")["result"] == []
+    assert harness.call("search", query=word)["result"] == []
+    assert not (harness.daemon._recordings._root / recording).exists()  # pyright: ignore[reportPrivateUsage]

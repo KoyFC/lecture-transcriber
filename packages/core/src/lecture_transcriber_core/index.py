@@ -117,6 +117,10 @@ class Index:
         with self._transaction() as db:
             self._write(db, recording)
 
+    def remove(self, recording_id: str) -> None:
+        with self._transaction() as db:
+            self._forget(db, recording_id)
+
     @staticmethod
     def _forget(db: sqlite3.Connection, recording_id: str) -> None:
         db.execute("DELETE FROM segments WHERE recording_id = ?", (recording_id,))

@@ -80,7 +80,17 @@ class RecordingsModel(RowsModel):
 
     def __init__(self, core: CoreClient) -> None:
         super().__init__(
-            ["id", "title", "created", "duration", "status", "subjectName", "subjectColor"], core
+            [
+                "id",
+                "title",
+                "created",
+                "duration",
+                "status",
+                "subjectId",
+                "subjectName",
+                "subjectColor",
+            ],
+            core,
         )
         self._core = core
         self._subject = ""  # only the recordings of this subject; empty for all
@@ -121,6 +131,7 @@ class RecordingsModel(RowsModel):
             "id": meta["id"],
             "title": meta["title"],
             "status": meta["status"],
+            "subjectId": meta["subject"] or "",
             **recording_details(meta),
         }
 

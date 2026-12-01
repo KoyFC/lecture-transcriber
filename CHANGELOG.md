@@ -10,6 +10,7 @@ All notable changes to Lecture Transcriber are written here, newest version firs
 ## vX.Y.Z
 
 ### Added
+- Right-clicking a recording opens a menu to rename it, change its subject, transcribe it (if it was left out of the queue or failed) or delete it, with a confirmation, for good. Clicking a recording that is not transcribed yet asks to add it to the queue instead of opening its empty transcript. The daemon answers `recording.rename` and `recording.delete`.
 - Settings > Appearance: the window follows the system light or dark mode, or is set to Light or Dark. It is saved as `appearance` in `settings.json` and the daemon's `settings.set` accepts it.
 - Settings > Device has a new `igpu` option for the integrated GPU: OpenVINO on it if it is an Intel one and OpenVINO is installed, else Vulkan. It is also accepted by `settings.set` and `--device`. The daemon's `devices.gpus` tells which GPUs are `integrated`, and Settings only offers `gpu` and `igpu` when the computer has such a GPU (a saved one is always shown).
 
