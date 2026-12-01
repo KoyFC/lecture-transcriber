@@ -23,6 +23,7 @@ All notable changes to Lecture Transcriber are written here, newest version firs
 - While recording, a red border around the window, a "REC" indicator with the elapsed time in the status bar show on every page.
 - An "Open folder" button on the Recordings page, which shows the folder with all the recordings in the file manager, and a "Show in folder" entry in the menu of a recording, which shows the folder of that recording (its audio and transcript).
 - The right-click menu of a recording also works on the latest recording of Home.
+- A history under the queue on the Queue page: the latest 20 transcriptions that finished, which open on a click, have the same right-click menu as in Recordings and lead to the Recordings page with "All recordings". An empty queue no longer hides it: it says "Nothing to transcribe" above it.
 
 ### Changed
 - Stopping a recording asks for its name and whether to transcribe it now. "Add to queue" queues it; "Keep for later" (or Esc) leaves it in "To transcribe" until it is added from the Queue page, from the context menu or by clicking it. The daemon's `record.stop` replies with the `id` and `title` and leaves the recording `pending`; a recording cut short by closing the app is still transcribed on the next start.

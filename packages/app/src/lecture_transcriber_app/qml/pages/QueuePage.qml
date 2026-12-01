@@ -8,9 +8,12 @@ import "../controls"
 // The waiting ones are dragged (or moved with the arrows) to change their order and can be taken
 // out of the queue, to "To transcribe", where they stay until they are added again. While one is
 // dragged, a copy of it follows the pointer and its place in the list is an empty gap that moves
-// to where it would land; nothing starts to transcribe until it is dropped.
+// to where it would land; nothing starts to transcribe until it is dropped. Below, the history:
+// the latest transcriptions that finished.
 Page {
     id: page
+    signal opened(string recordingId, real start)
+    signal recordingsRequested()
     title: "Queue"
 
     // The card that follows the pointer while a waiting one is dragged.
@@ -285,23 +288,96 @@ Page {
                     }
                 }
             }
+
+            AppText {
+                Layout.fillWidth: true
+                visible: list.count === 0 && queue.pending.length === 0
+                color: Theme.textSecondary
+                text: "Nothing to transcribe. Recordings wait here for their transcription."
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                visible: history.latest.id !== ""
+                spacing: Theme.spaceSm
+
+                RowLayout {
+                    Layout.fillWidth: true
+
+                    AppText {
+                        Layout.fillWidth: true
+                        role: "heading"
+                        text: "History"
+                    }
+                    AppButton {
+                        kind: "ghost"
+                        text: "All recordings"
+                        onClicked: page.recordingsRequested()
+                    }
+                }
+                AppText {
+                    Layout.fillWidth: true
+                    role: "caption"
+                    color: Theme.textSecondary
+                    text: "The latest transcriptions that finished."
+                }
+                Repeater {
+                    id: past
+                    objectName: "history"
+                    model: history
+
+                    delegate: ItemDelegate {
+                        id: pastRow
+                        required property var model
+                        Layout.fillWidth: true
+                        leftPadding: Theme.spaceLg
+                        rightPadding: Theme.spaceLg
+                        topPadding: Theme.spaceMd
+                        bottomPadding: Theme.spaceMd
+                        onClicked: page.opened(model.id, -1)
+
+                        TapHandler {
+                            acceptedButtons: Qt.RightButton
+                            onTapped: recordingMenu.show(pastRow.model.id, pastRow.model.title,
+                                pastRow.model.status, pastRow.model.subjectId)
+                        }
+
+                        background: Rectangle {
+                            radius: Theme.radiusMd
+                            color: pastRow.hovered ? Theme.bgSurfaceHover : Theme.bgApp
+                            border.color: Theme.borderDefault
+                        }
+                        contentItem: RowLayout {
+                            spacing: Theme.spaceLg
+
+                            Rectangle {
+                                Layout.preferredWidth: 4
+                                Layout.preferredHeight: 36
+                                radius: 2
+                                color: pastRow.model.subjectColor !== "" ? pastRow.model.subjectColor : Theme.borderStrong
+                            }
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: Theme.spaceXs
+
+                                AppText {
+                                    Layout.fillWidth: true
+                                    role: "bodyStrong"
+                                    text: pastRow.model.title
+                                    elide: Text.ElideRight
+                                }
+                                RecordingDetails {
+                                    recording: pastRow.model
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
-    ColumnLayout {
-        anchors.centerIn: parent
-        visible: list.count === 0 && queue.pending.length === 0
-        spacing: Theme.spaceMd
-
-        AppText {
-            Layout.alignment: Qt.AlignHCenter
-            role: "heading"
-            text: "Nothing to transcribe"
-        }
-        AppText {
-            Layout.alignment: Qt.AlignHCenter
-            color: Theme.textSecondary
-            text: "Recordings wait here for their transcription."
-        }
+    RecordingMenu {
+        id: recordingMenu
     }
 }

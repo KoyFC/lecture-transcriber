@@ -83,7 +83,10 @@ ApplicationWindow {
     }
     Component {
         id: queuePage
-        QueuePage {}
+        QueuePage {
+            onOpened: (recordingId, start) => window.openRecording(recordingId, start)
+            onRecordingsRequested: window.show("recordings")
+        }
     }
     Component {
         id: subjectsPage

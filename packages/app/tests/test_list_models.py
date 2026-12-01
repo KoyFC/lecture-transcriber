@@ -299,3 +299,20 @@ def test_opening_a_recording_does_not_reload_the_list(qt_app: QGuiApplication) -
     QCoreApplication.processEvents()
     assert resets == []
     core.shutdown()
+
+
+def test_a_model_can_keep_only_the_finished_recordings_up_to_a_limit(
+    qt_app: QGuiApplication,
+) -> None:
+    core = CoreClient([sys.executable, "-c", SCRIPT])
+    history = RecordingsModel(core, status="done", limit=2)
+    listed = [
+        {**META, "id": "r1"},
+        {**META, "id": "r2", "status": "transcribing"},
+        {**META, "id": "r3"},
+        {**META, "id": "r4"},
+    ]
+    history._on_list({"ok": True, "result": listed})  # pyright: ignore[reportPrivateUsage]
+    names = roles(history)
+    ids = [history.data(history.index(i, 0), names["id"]) for i in range(history.rowCount())]
+    assert ids == ["r1", "r3"]

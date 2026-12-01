@@ -166,7 +166,9 @@ class RecordingsModel(RowsModel):
     loadedChanged = Signal()
     latestChanged = Signal()
 
-    def __init__(self, core: CoreClient) -> None:
+    def __init__(self, core: CoreClient, status: str = "", limit: int = 0) -> None:
+        """``status`` and ``limit``, if given, keep only the recordings with that status, and
+        only the first ``limit`` of them."""
         super().__init__(
             [
                 "id",
@@ -181,6 +183,8 @@ class RecordingsModel(RowsModel):
             core,
         )
         self._core = core
+        self._status = status
+        self._limit = limit
         self._subject = ""  # only the recordings of this subject; empty for all
         self._loaded = False
         core.eventReceived.connect(self._on_event)
@@ -209,7 +213,8 @@ class RecordingsModel(RowsModel):
 
     def _on_list(self, reply: dict[str, Any]) -> None:
         if reply["ok"]:
-            self.update_rows([self._row(meta) for meta in reply["result"]])
+            metas = [m for m in reply["result"] if not self._status or m["status"] == self._status]
+            self.update_rows([self._row(meta) for meta in metas[: self._limit or None]])
             self.latestChanged.emit()
         if not self._loaded:
             self._loaded = True
