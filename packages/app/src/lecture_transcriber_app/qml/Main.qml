@@ -265,5 +265,62 @@ ApplicationWindow {
         visible: recorder.recording
     }
 
+    // Asked when a recording is saved: its name, and whether to transcribe it now.
+    AppDialog {
+        id: savedDialog
+        property string recordingId: ""
+        property string recordingTitle: ""
+
+        title: "Recording saved"
+        standardButtons: Dialog.Yes | Dialog.No
+        closePolicy: Popup.CloseOnEscape
+        Component.onCompleted: {
+            standardButton(Dialog.Yes).text = "Add to queue"
+            standardButton(Dialog.No).text = "Keep for later"
+        }
+        onAboutToShow: nameField.text = recordingTitle
+        onOpened: {
+            nameField.forceActiveFocus()
+            nameField.selectAll()
+        }
+        onAccepted: {
+            save()
+            queue.add(recordingId)
+        }
+        onRejected: save()
+
+        function save() {
+            const name = nameField.text.trim()
+            if (name !== "" && name !== recordingTitle)
+                actions.renameRecording(recordingId, name)
+        }
+
+        ColumnLayout {
+            width: parent.width
+            spacing: Theme.spaceMd
+
+            AppText {
+                Layout.fillWidth: true
+                color: Theme.textSecondary
+                wrapMode: Text.Wrap
+                text: "Name it, and choose whether to transcribe it now. If not, it stays in \"To transcribe\"."
+            }
+            AppTextField {
+                id: nameField
+                Layout.fillWidth: true
+                onAccepted: savedDialog.accept()
+            }
+        }
+    }
+
+    Connections {
+        target: recorder
+        function onFinished(id, title) {
+            savedDialog.recordingId = id
+            savedDialog.recordingTitle = title
+            savedDialog.open()
+        }
+    }
+
     SetupWizard {}
 }

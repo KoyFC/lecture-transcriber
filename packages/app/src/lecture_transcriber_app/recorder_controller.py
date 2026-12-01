@@ -12,6 +12,7 @@ _QUIET_DB = 60  # the level bar is empty at -60 dB and full at 0 dB
 
 class RecorderController(QObject):
     changed = Signal()
+    finished = Signal(str, str)  # the id and title of a recording that was saved
 
     def __init__(self, core: CoreClient) -> None:
         super().__init__(core)
@@ -107,6 +108,8 @@ class RecorderController(QObject):
         self._started_at = 0.0
         self._message = "" if reply["ok"] else reply["error"]
         self.changed.emit()
+        if reply["ok"]:
+            self.finished.emit(reply["result"]["id"], reply["result"]["title"])
 
     def _on_event(self, event: dict[str, Any]) -> None:
         match event["event"]:

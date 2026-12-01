@@ -19,6 +19,7 @@ All notable changes to Lecture Transcriber are written here, newest version firs
 - While recording, a red border around the window, a "REC" indicator with the elapsed time in the status bar and a red dot on Recordings in the sidebar show on every page.
 
 ### Changed
+- Stopping a recording asks for its name and whether to transcribe it now. "Add to queue" queues it; "Keep for later" (or Esc) leaves it in "To transcribe" until it is added from the Queue page, from the context menu or by clicking it. Before, it was queued at once. The daemon's `record.stop` replies with the `id` and `title` and leaves the recording `pending`; a recording cut short by closing the app is still transcribed on the next start.
 - The Queue page shows the subject, date and length of every recording, so recordings with the same title can be told apart. The `pending` and `items` of the daemon's queue replies and `queue` events carry `created`, `duration_s`, `subject_name` and `subject_color`.
 - The subject filter of the Recordings page offers "All" (the default), "No subject" (only the recordings without a subject) and each subject, also when searching. The daemon's `recordings.list` and `search` accept `unassigned`.
 - The live transcript panel grows to fill the Recordings page while recording, with larger text.

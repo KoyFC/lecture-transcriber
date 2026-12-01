@@ -72,7 +72,6 @@ class Daemon:
         self._engine_store = engine_store or EngineStore.default()
         self._settings = Settings.load()
         self._live: LiveRecording | None = None
-        self._live_launch: EngineLaunch | None = None
         self._live_recording: Recording | None = None
         self._queue = TranscriptionQueue(self._queue_changed)  # each final pass loads the model
         self._busy: dict[str, Recording] = {}  # recording or transcribing: the one live copy
@@ -365,16 +364,18 @@ class Daemon:
             source, recording, text_launch.make, self._settings.language, self._emit
         )
         live.start()
-        self._live, self._live_launch, self._live_recording = live, launch, recording
+        self._live, self._live_recording = live, recording
         return {"id": recording.meta.id}
 
-    def _cmd_record_stop(self) -> None:
-        live, launch, recording = self._live, self._live_launch, self._live_recording
-        if live is None or launch is None or recording is None:
+    def _cmd_record_stop(self) -> dict[str, str]:
+        """Save the recording; it waits as ``pending`` until ``recording.retry`` queues it."""
+        live, recording = self._live, self._live_recording
+        if live is None or recording is None:
             raise ValueError("there is no recording in progress")
         live.stop()
         self._live = None
-        self._enqueue(recording, lambda: launch, lambda: None)
+        self._leave_pending(recording)
+        return {"id": recording.meta.id, "title": recording.meta.title}
 
     def _cmd_import(
         self, path: str, title: str | None = None, subject: str | None = None
@@ -435,9 +436,12 @@ class Daemon:
         if not recording.wav_path.exists():  # an import is decoded when its turn comes
             raise ValueError("this recording cannot be taken out until its audio is ready")
         self._queue.remove(id)
+        self._leave_pending(recording)
+
+    def _leave_pending(self, recording: Recording) -> None:
         recording.meta.status = "pending"
         recording.save_meta()
-        self._busy.pop(id, None)
+        self._busy.pop(recording.meta.id, None)
         self._status(recording, "pending")
         self._queue_changed(self._queue.state())
 
