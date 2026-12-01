@@ -9,7 +9,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
 from PySide6.QtCore import QCoreApplication, QObject, QPoint, Qt, QUrl
-from PySide6.QtGui import QGuiApplication, QWheelEvent
+from PySide6.QtGui import QGuiApplication, QInputDevice, QPointingDevice, QWheelEvent
 from PySide6.QtQml import QQmlApplicationEngine, QQmlExpression
 from PySide6.QtQuick import QQuickItem, QQuickWindow
 from PySide6.QtQuickControls2 import QQuickStyle
@@ -20,7 +20,7 @@ from lecture_transcriber_app.core_client import CoreClient
 from lecture_transcriber_app.main import MAIN_QML
 from lecture_transcriber_app.models import RecordingsModel
 
-STEP = 160  # pixels a notch of the wheel scrolls, as in WheelScroll.qml
+STEP = 132  # pixels a notch of the wheel scrolls, as in WheelScroll.qml
 SUBJECTS = [{"id": "s1", "name": "Physics", "color": "#3b82f6"}]
 
 
@@ -137,34 +137,104 @@ def test_the_list_keeps_its_scroll_when_a_recording_is_opened_and_closed(
     page.core.shutdown()
 
 
+def turn_wheel(
+    page: Window,
+    view: QQuickItem,
+    angle: int,
+    pixels: int,
+    phase: Qt.ScrollPhase = Qt.ScrollPhase.NoScrollPhase,
+) -> None:
+    """Send a wheel event as Qt on Wayland does: from a touchpad, whatever the device."""
+    touchpad = QPointingDevice(
+        "touchpad",
+        1,
+        QInputDevice.DeviceType.TouchPad,
+        QPointingDevice.PointerType.Finger,
+        QInputDevice.Capability.Position
+        | QInputDevice.Capability.Scroll
+        | QInputDevice.Capability.PixelScroll,
+        1,
+        3,
+    )
+    center = view.mapToScene(view.boundingRect().center())
+    event = QWheelEvent(
+        center,
+        center,
+        QPoint(0, pixels),
+        QPoint(0, angle),
+        Qt.MouseButton.NoButton,
+        Qt.KeyboardModifier.NoModifier,
+        phase,
+        False,
+        Qt.MouseEventSource.MouseEventNotSynthesized,
+        touchpad,
+    )
+    QCoreApplication.sendEvent(page.window, event)
+
+
+def notches(page: Window, view: QQuickItem, clicks: int) -> None:
+    turn_wheel(page, view, 120 * clicks, 15 * clicks)  # the system sends the pixels of a notch too
+    QTest.qWait(400)  # the view glides to its place
+
+
 def test_the_wheel_scrolls_a_whole_step_per_notch(qt_app: QGuiApplication) -> None:
     page = Window()
     wait_until(lambda: page.recordings.rowCount() == 40)
     QTest.qWait(200)  # the window is laid out
     lst = page.named("recordingsList")
-    center = lst.mapToScene(lst.boundingRect().center())
-
-    def notch(clicks: int) -> None:
-        event = QWheelEvent(
-            center,
-            center,
-            QPoint(0, 0),
-            QPoint(0, 120 * clicks),
-            Qt.MouseButton.NoButton,
-            Qt.KeyboardModifier.NoModifier,
-            Qt.ScrollPhase.NoScrollPhase,
-            False,
-        )
-        QCoreApplication.sendEvent(page.window, event)
-        QTest.qWait(300)  # the view glides to its place
 
     start = lst.property("contentY")
-    notch(-1)
+    notches(page, lst, -1)
     assert lst.property("contentY") == start + STEP
-    notch(-2)
+    notches(page, lst, -2)
     assert lst.property("contentY") == start + 3 * STEP
-    notch(5)
+    notches(page, lst, 5)
     assert lst.property("contentY") == start  # not above the top
+    page.core.shutdown()
+
+
+def test_a_high_resolution_wheel_scrolls_in_proportion(qt_app: QGuiApplication) -> None:
+    page = Window()
+    wait_until(lambda: page.recordings.rowCount() == 40)
+    QTest.qWait(200)
+    lst = page.named("recordingsList")
+
+    start = lst.property("contentY")
+    for _ in range(4):  # four quarters of a notch, with the pixels rounded as the system does
+        turn_wheel(page, lst, -30, -4)
+        QTest.qWait(16)
+    QTest.qWait(400)
+    assert lst.property("contentY") == pytest.approx(start + STEP)
+    page.core.shutdown()
+
+
+def test_the_touchpad_moves_the_view_with_the_fingers_and_coasts(qt_app: QGuiApplication) -> None:
+    page = Window()
+    wait_until(lambda: page.recordings.rowCount() == 40)
+    QTest.qWait(200)
+    lst = page.named("recordingsList")
+
+    start = lst.property("contentY")
+    turn_wheel(page, lst, 0, 0, Qt.ScrollPhase.ScrollBegin)
+    for _ in range(6):
+        turn_wheel(page, lst, -80, -10, Qt.ScrollPhase.ScrollUpdate)
+        QTest.qWait(16)
+    assert lst.property("contentY") == start + 60  # as far as the fingers moved
+    turn_wheel(page, lst, 0, 0, Qt.ScrollPhase.ScrollEnd)
+    QTest.qWait(300)
+    assert lst.property("contentY") > start + 60  # it coasts on after the fingers lift
+    page.core.shutdown()
+
+
+def test_the_wheel_scrolls_the_settings_a_whole_step_per_notch(qt_app: QGuiApplication) -> None:
+    page = Window()
+    page.run("show('settings')")
+    QTest.qWait(300)
+    scroll = page.named("settingsScroll")
+
+    start = scroll.property("contentY")  # the top margin is above zero
+    notches(page, scroll, -1)
+    assert scroll.property("contentY") == start + STEP
     page.core.shutdown()
 
 

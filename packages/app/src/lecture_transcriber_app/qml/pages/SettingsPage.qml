@@ -34,20 +34,24 @@ Page {
         }
     }
 
-    ScrollView {
+    Flickable {
         id: scroll
+        objectName: "settingsScroll"
         anchors.fill: parent
-        topPadding: Theme.spaceXl
-        bottomPadding: Theme.spaceXl
-        leftPadding: Theme.space2xl
-        rightPadding: Theme.space2xl
-        contentWidth: availableWidth
+        topMargin: Theme.spaceXl
+        bottomMargin: Theme.spaceXl
+        contentWidth: width
+        contentHeight: column.implicitHeight
         clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: ScrollBar {}
 
-        WheelScroll { view: scroll.contentItem as Flickable }
+        WheelScroll { view: scroll }
 
         ColumnLayout {
-            width: scroll.availableWidth
+            id: column
+            x: Theme.space2xl
+            width: scroll.width - 2 * Theme.space2xl
             spacing: Theme.spaceXl
 
             AppText {
