@@ -16,6 +16,7 @@ from lecture_transcriber_app.context import context_objects
 from lecture_transcriber_app.core_client import CoreClient
 from lecture_transcriber_app.main import MAIN_QML
 from lecture_transcriber_app.models import (
+    NO_SUBJECT,
     RecordingsModel,
     RowsModel,
     SearchModel,
@@ -153,7 +154,9 @@ def test_the_list_can_be_limited_to_one_subject(qt_app: QGuiApplication) -> None
         f"meta = json.loads({json.dumps(META)!r})\n"
         "for line in sys.stdin:\n"
         "    r = json.loads(line)\n"
-        "    rows = [meta] if r['args'].get('subject') == 's1' else [meta, meta]\n"
+        "    args = r['args']\n"
+        "    one = args.get('subject') == 's1' or args.get('unassigned')\n"
+        "    rows = [meta] if one else [meta, meta]\n"
         "    result = rows if r['cmd'] == 'recordings.list' else None\n"
         "    print(json.dumps({'id': r['id'], 'ok': True, 'result': result}), flush=True)\n"
     )
@@ -162,6 +165,8 @@ def test_the_list_can_be_limited_to_one_subject(qt_app: QGuiApplication) -> None
     core.start()
     wait_until(lambda: recordings.rowCount() == 2)
     recordings.setFilter("s1")
+    wait_until(lambda: recordings.rowCount() == 1)
+    recordings.setFilter(NO_SUBJECT)
     wait_until(lambda: recordings.rowCount() == 1)
     recordings.setFilter("")
     wait_until(lambda: recordings.rowCount() == 2)

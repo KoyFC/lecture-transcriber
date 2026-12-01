@@ -19,6 +19,14 @@ from lecture_transcriber_app.core_client import CoreClient
 
 Index = QModelIndex | QPersistentModelIndex
 FIRST_ROLE = Qt.ItemDataRole.UserRole.value
+NO_SUBJECT = "__none__"  # the filter value for the recordings that have no subject
+
+
+def subject_args(subject: str) -> dict[str, Any]:
+    """The daemon arguments that limit a request to ``subject`` (empty for all, ``NO_SUBJECT``)."""
+    if subject == NO_SUBJECT:
+        return {"unassigned": True}
+    return {"subject": subject} if subject else {}
 
 
 def clock(seconds: float) -> str:
@@ -77,12 +85,12 @@ class RecordingsModel(RowsModel):
 
     @Slot()
     def refresh(self) -> None:
-        args = {"subject": self._subject} if self._subject else {}
-        self._core.call("recordings.list", args, self._on_list)
+        self._core.call("recordings.list", subject_args(self._subject), self._on_list)
 
     @Slot(str)
     def setFilter(self, subject: str) -> None:
-        """Show only the recordings of the subject with this id, or all if it is empty."""
+        """Show only the recordings of the subject with this id, those with none (``NO_SUBJECT``),
+        or all if it is empty."""
         self._subject = subject
         self.refresh()
 
@@ -125,7 +133,7 @@ class SearchModel(RowsModel):
         if not self._query:
             self.set_rows([])
             return
-        args = {"query": self._query, **({"subject": subject} if subject else {})}
+        args = {"query": self._query, **subject_args(subject)}
         self._core.call("search", args, lambda reply: self._on_hits(self._query, reply))
 
     def _on_hits(self, query: str, reply: dict[str, Any]) -> None:

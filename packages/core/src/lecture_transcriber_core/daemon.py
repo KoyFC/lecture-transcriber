@@ -205,10 +205,12 @@ class Daemon:
 
     # --- recordings ---
 
-    def _cmd_recordings_list(self, subject: str | None = None) -> list[dict[str, Any]]:
+    def _cmd_recordings_list(
+        self, subject: str | None = None, unassigned: bool = False
+    ) -> list[dict[str, Any]]:
         known = self._subject_looks()
         listed: list[dict[str, Any]] = []
-        for meta in self._index.recordings(subject):
+        for meta in self._index.recordings(subject, unassigned):
             name, color = known.get(meta.subject or "", (None, None))
             listed.append(
                 {
@@ -230,11 +232,13 @@ class Daemon:
         show = self._settings.subject_colors
         return {s.id: (s.name, s.color if show else None) for s in self._subjects.subjects()}
 
-    def _cmd_search(self, query: str, subject: str | None = None) -> list[dict[str, Any]]:
+    def _cmd_search(
+        self, query: str, subject: str | None = None, unassigned: bool = False
+    ) -> list[dict[str, Any]]:
         titles = {meta.id: meta for meta in self._index.recordings()}
         known = self._subject_looks()
         results: list[dict[str, Any]] = []
-        for hit in self._index.search(query, subject):
+        for hit in self._index.search(query, subject, unassigned):
             meta = titles[hit.recording_id]
             results.append(
                 {

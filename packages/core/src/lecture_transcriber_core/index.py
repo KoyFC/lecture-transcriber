@@ -143,12 +143,16 @@ class Index:
             [(s.text, meta.id, s.start, s.end) for s in recording.segments()],
         )
 
-    def recordings(self, subject: str | None = None) -> list[RecordingMeta]:
-        """Return the recordings, newest first, optionally only those of one subject."""
+    def recordings(
+        self, subject: str | None = None, unassigned: bool = False
+    ) -> list[RecordingMeta]:
+        """Return the recordings, newest first, only those of one subject or without any."""
         query = "SELECT id, title, created, duration_s, status, source, subject FROM recordings"
         arguments: tuple[str, ...] = ()
         if subject is not None:
             query, arguments = query + " WHERE subject = ?", (subject,)
+        elif unassigned:
+            query += " WHERE subject IS NULL"
         with self._lock:
             rows = self._db.execute(query + " ORDER BY id DESC", arguments).fetchall()
         return [
@@ -169,7 +173,9 @@ class Index:
             rows = self._db.execute("SELECT id FROM recordings WHERE subject = ?", (subject,))
             return [row[0] for row in rows]
 
-    def search(self, query: str, subject: str | None = None) -> list[SearchHit]:
+    def search(
+        self, query: str, subject: str | None = None, unassigned: bool = False
+    ) -> list[SearchHit]:
         """Return the segments that contain every word of ``query``; the last one may be partial."""
         if not query.split():
             return []
@@ -181,6 +187,8 @@ class Index:
         arguments: list[str] = [_MARK_START, _MARK_END, _match(query)]
         if subject is not None:
             sql, arguments = sql + " AND r.subject = ?", [*arguments, subject]
+        elif unassigned:
+            sql += " AND r.subject IS NULL"
         with self._lock:
             rows = self._db.execute(
                 sql + f" ORDER BY bm25(segments) LIMIT {_MAX_HITS}", arguments

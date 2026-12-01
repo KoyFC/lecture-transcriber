@@ -18,6 +18,7 @@ All notable changes to Lecture Transcriber are written here, newest version firs
 - While recording, a red border around the window, a "REC" indicator with the elapsed time in the status bar and a red dot on Recordings in the sidebar show on every page.
 
 ### Changed
+- The subject filter of the Recordings page offers "All" (the default), "No subject" (only the recordings without a subject) and each subject, also when searching. The daemon's `recordings.list` and `search` accept `unassigned`.
 - The live transcript panel grows to fill the Recordings page while recording, with larger text.
 - `auto` and `gpu` no longer use an integrated GPU: `auto` uses a discrete GPU, else the CPU (with OpenVINO if that is an Intel one), and `gpu` fails if there is no discrete GPU. Settings > Extra engines says OpenVINO uses the GPU only with `igpu`.
 - The window follows the new design: a sidebar with Recordings, Subjects and Settings, a status bar, restyled pages, a recording card with a moving level meter and the live transcript, an Export menu for the transcript and a restyled setup wizard.

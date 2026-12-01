@@ -307,6 +307,8 @@ def test_the_list_can_be_filtered_and_colors_turned_off(harness: Harness, audio_
     assert len(harness.call("recordings.list")["result"]) == 2
     [only] = harness.call("recordings.list", subject=subject["id"])["result"]
     assert only["subject"] == subject["id"]
+    [free] = harness.call("recordings.list", unassigned=True)["result"]
+    assert free["subject"] is None
     harness.call("settings.set", subject_colors=False)
     [plain] = harness.call("recordings.list", subject=subject["id"])["result"]
     assert (plain["subject_name"], plain["subject_color"]) == ("Physics", None)
@@ -327,6 +329,8 @@ def test_search_finds_transcribed_words_and_can_be_limited_to_a_subject(
     assert len(everywhere) >= 2
     limited = harness.call("search", query=word, subject=subject["id"])["result"]
     assert {hit["id"] for hit in limited} == {mine}
+    unassigned = harness.call("search", query=word, unassigned=True)["result"]
+    assert mine not in {hit["id"] for hit in unassigned}
     assert limited[0]["subject_color"] == "#112233"
     assert "\x02" in limited[0]["text"]
     assert harness.call("search", query="  ")["result"] == []

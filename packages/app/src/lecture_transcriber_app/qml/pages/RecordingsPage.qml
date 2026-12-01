@@ -22,7 +22,7 @@ Page {
         target: subjects
         function onChanged() {
             // The subject being filtered on was deleted.
-            if (page.filterId !== "" && !subjects.items.some(s => s.id === page.filterId)) {
+            if (page.filterId !== "" && page.filterId !== "__none__" && !subjects.items.some(s => s.id === page.filterId)) {
                 page.filterId = ""
                 recordings.setFilter("")
             }
@@ -101,7 +101,8 @@ Page {
                 onTextChanged: page.runSearch()
             }
             SubjectBox {
-                emptyName: "All subjects"
+                emptyName: "All"
+                withUnassigned: true
                 subjectId: page.filterId
                 onPicked: id => {
                     page.filterId = id
