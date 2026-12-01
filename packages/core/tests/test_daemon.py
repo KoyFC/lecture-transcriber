@@ -3,6 +3,7 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import wave
 from collections.abc import Iterator
@@ -381,3 +382,58 @@ def test_the_process_answers_over_standard_streams(tmp_path: Path) -> None:
     assert lines[0]["id"] == 3
     assert lines[0]["ok"] is True
     assert lines[1]["event"] == "error"
+
+
+def test_a_waiting_recording_can_be_left_out_of_the_queue_and_queued_again(
+    harness: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gate = threading.Event()
+
+    def slow_final_pass(recording: Recording, make: Any, language: str, emit: Any) -> None:
+        gate.wait(10)
+        recording.meta.status = "done"
+        recording.save_meta()
+
+    monkeypatch.setattr("lecture_transcriber_core.daemon.final_pass", slow_final_pass)
+    harness.call("settings.set", model="small", device="cpu")
+    ids = []
+    for _ in range(2):
+        ids.append(harness.call("record.start")["result"]["id"])
+        harness.call("record.stop")
+    first, second = ids
+    running = harness.call("queue.list")["result"]
+    assert [(i["id"], i["state"]) for i in running["items"]] == [
+        (first, "running"),
+        (second, "waiting"),
+    ]
+    assert harness.call("queue.remove", id=first)["ok"] is False  # the running one stays
+
+    assert harness.call("queue.remove", id=second)["ok"] is True
+    state = harness.call("queue.list")["result"]
+    assert [i["id"] for i in state["items"]] == [first]
+    assert state["pending"] == [{"id": second, "title": "Recording"}]
+    assert harness.call("recording.get", id=second)["result"]["meta"]["status"] == "pending"
+
+    assert harness.call("recording.retry", id=second)["ok"] is True
+    state = harness.call("queue.list")["result"]
+    assert [i["id"] for i in state["items"]] == [first, second]
+    assert state["pending"] == []
+
+    gate.set()
+    harness.wait_for_status("done")
+
+
+def test_a_recording_left_out_of_the_queue_stays_out_when_the_daemon_restarts(
+    tmp_path: Path, audio_file: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(DATA_DIR_ENV, str(tmp_path / "data"))
+    left_out = RecordingStore(tmp_path / "recordings").create("Left out", "mic")
+    left_out.meta.status = "pending"
+    left_out.save_meta()
+
+    harness = Harness(tmp_path, audio_file)
+    state = harness.call("queue.list")["result"]
+    harness.daemon.shutdown()
+
+    assert state["items"] == []
+    assert [p["id"] for p in state["pending"]] == [left_out.meta.id]

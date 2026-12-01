@@ -365,20 +365,41 @@ class Daemon:
     def _cmd_recording_retry(self, id: str) -> None:
         recording = self._recording(id)
         if (
-            recording.meta.status not in ("transcribing", "failed")
+            recording.meta.status not in ("transcribing", "failed", "pending")
             or not recording.wav_path.exists()
         ):
             raise ValueError("this recording has nothing left to transcribe")
         self._enqueue(recording, self._launch, lambda: None)
 
     def _cmd_queue_list(self) -> State:
-        return self._queue.state()
+        return self._queue_state(self._queue.state())
+
+    def _queue_state(self, state: State) -> State:
+        """The queue plus the recordings left out of it (``pending``), newest first."""
+        pending = [
+            {"id": meta.id, "title": meta.title}
+            for meta in self._index.recordings()
+            if meta.status == "pending"
+        ]
+        return {**state, "pending": pending}
+
+    def _cmd_queue_remove(self, id: str) -> None:
+        """Leave a waiting recording out of the queue until ``recording.retry`` queues it."""
+        recording = self._recording(id)
+        if not recording.wav_path.exists():  # an import is decoded when its turn comes
+            raise ValueError("this recording cannot be taken out until its audio is ready")
+        self._queue.remove(id)
+        recording.meta.status = "pending"
+        recording.save_meta()
+        self._busy.pop(id, None)
+        self._status(recording, "pending")
+        self._queue_changed(self._queue.state())
 
     def _cmd_queue_move(self, id: str, position: int) -> None:
         self._queue.move(id, position)
 
     def _queue_changed(self, state: State) -> None:
-        self._emit({"event": "queue", **state})
+        self._emit({"event": "queue", **self._queue_state(state)})
 
     def _enqueue(
         self,
@@ -406,11 +427,13 @@ class Daemon:
         meta.status = "transcribing"
         recording.save_meta()
         self._busy[meta.id] = recording
+        self._index.update(recording)
         try:
             self._queue.add(Job(recording, run))
         except ValueError:
             meta.status = previous
             recording.save_meta()
+            self._index.update(recording)
             raise
         self._status(recording, "transcribing")
 

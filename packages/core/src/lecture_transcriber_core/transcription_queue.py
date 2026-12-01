@@ -62,6 +62,17 @@ class TranscriptionQueue:
             self._waiting = order[::-1]
             self._on_change(self._state())
 
+    def remove(self, recording_id: str) -> None:
+        """Take a waiting recording out of the queue; ``ValueError`` if it is not waiting."""
+        with self._lock:
+            index = next(
+                (i for i, j in enumerate(self._waiting) if j.recording.meta.id == recording_id), -1
+            )
+            if index < 0:
+                raise ValueError("only a recording that is waiting can be taken out")
+            del self._waiting[index]
+            self._on_change(self._state())
+
     def state(self) -> State:
         with self._lock:
             return self._state()
