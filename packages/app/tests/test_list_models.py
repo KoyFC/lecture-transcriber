@@ -158,7 +158,7 @@ def test_the_list_can_be_limited_to_one_subject(qt_app: QGuiApplication) -> None
         "    r = json.loads(line)\n"
         "    args = r['args']\n"
         "    one = args.get('subject') == 's1' or args.get('unassigned')\n"
-        "    rows = [meta] if one else [meta, meta]\n"
+        "    rows = [meta] if one else [meta, {**meta, 'id': 'r2'}]\n"
         "    result = rows if r['cmd'] == 'recordings.list' else None\n"
         "    print(json.dumps({'id': r['id'], 'ok': True, 'result': result}), flush=True)\n"
     )
@@ -260,4 +260,42 @@ def test_the_latest_recording_is_the_first_one_or_empty(qt_app: QGuiApplication)
     core.start()
     wait_until(lambda: latest()["id"] == "r1")
     assert latest()["title"] == "Physics"
+    core.shutdown()
+
+
+def test_a_reload_changes_the_rows_in_place_so_that_the_list_keeps_its_place(
+    qt_app: QGuiApplication,
+) -> None:
+    core = CoreClient([sys.executable, "-c", SCRIPT])
+    recordings = RecordingsModel(core)
+    resets: list[bool] = []
+    changes: list[int] = []
+    recordings.modelReset.connect(lambda: resets.append(True))
+    recordings.dataChanged.connect(lambda top, *_: changes.append(top.row()))
+    recordings._on_list({"ok": True, "result": [META, {**META, "id": "r2"}]})  # pyright: ignore[reportPrivateUsage]
+    resets.clear()
+
+    renamed = {**META, "title": "Chemistry"}
+    recordings._on_list(
+        {"ok": True, "result": [renamed, {**META, "id": "r2"}, {**META, "id": "r3"}]}
+    )  # pyright: ignore[reportPrivateUsage]
+    assert (recordings.rowCount(), changes, resets) == (3, [0], [])
+    recordings._on_list({"ok": True, "result": [{**META, "id": "r3"}, renamed]})  # pyright: ignore[reportPrivateUsage]
+    assert (recordings.rowCount(), resets) == (2, [])
+
+
+def test_opening_a_recording_does_not_reload_the_list(qt_app: QGuiApplication) -> None:
+    core = CoreClient([sys.executable, "-c", SCRIPT])
+    objects = context_objects(core)
+    recordings = cast(RecordingsModel, objects["recordings"])
+    transcript = cast(TranscriptModel, objects["transcript"])
+    core.start()
+    wait_until(lambda: recordings.rowCount() == 1)
+    resets: list[bool] = []
+    recordings.modelReset.connect(lambda: resets.append(True))
+    transcript.open("r1", -1)
+    wait_until(lambda: transcript.rowCount() == 1)
+    time.sleep(0.2)
+    QCoreApplication.processEvents()
+    assert resets == []
     core.shutdown()

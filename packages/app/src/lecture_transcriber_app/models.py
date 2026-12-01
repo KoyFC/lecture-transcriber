@@ -58,6 +58,39 @@ class RowsModel(QAbstractListModel):
         self._rows = rows
         self.endResetModel()
 
+    def update_rows(self, rows: list[dict[str, Any]]) -> None:
+        """Show ``rows`` (each with an ``id``) by removing, inserting and moving only what differs,
+        so that a view keeps its scroll position and its delegates."""
+        wanted = [row["id"] for row in rows]
+        for index in reversed(range(len(self._rows))):
+            if self._rows[index]["id"] not in wanted:
+                self.beginRemoveRows(QModelIndex(), index, index)
+                del self._rows[index]
+                self.endRemoveRows()
+        for index, row in enumerate(rows):
+            have = [r["id"] for r in self._rows]
+            if row["id"] in have[index:]:
+                self._move(have.index(row["id"], index), index)
+                if self._rows[index] != row:
+                    self._rows[index] = row
+                    self._changed(index)
+            else:
+                self.beginInsertRows(QModelIndex(), index, index)
+                self._rows.insert(index, row)
+                self.endInsertRows()
+
+    def _move(self, source: int, target: int) -> None:
+        if source == target:
+            return
+        before = target + 1 if target > source else target  # Qt wants the row it goes in front of
+        self.beginMoveRows(QModelIndex(), source, source, QModelIndex(), before)
+        self._rows.insert(target, self._rows.pop(source))
+        self.endMoveRows()
+
+    def _changed(self, index: int) -> None:
+        cell = self.index(index)
+        self.dataChanged.emit(cell, cell)
+
     def rowCount(self, parent: Index = QModelIndex()) -> int:  # noqa: B008
         return 0 if parent.isValid() else len(self._rows)
 
@@ -106,24 +139,7 @@ class QueueModel(RowsModel):
         return [dict(row) for row in self._rows]
 
     def update(self, rows: list[dict[str, Any]]) -> None:
-        """Show ``rows``: remove, insert and move what differs, and refresh what changed."""
-        wanted = [row["id"] for row in rows]
-        for index in reversed(range(len(self._rows))):
-            if self._rows[index]["id"] not in wanted:
-                self.beginRemoveRows(QModelIndex(), index, index)
-                del self._rows[index]
-                self.endRemoveRows()
-        for index, row in enumerate(rows):
-            have = [r["id"] for r in self._rows]
-            if row["id"] in have[index:]:
-                self._move(have.index(row["id"], index), index)
-                if self._rows[index] != row:
-                    self._rows[index] = row
-                    self._changed(index)
-            else:
-                self.beginInsertRows(QModelIndex(), index, index)
-                self._rows.insert(index, row)
-                self.endInsertRows()
+        self.update_rows(rows)
         self.runningCountChanged.emit()
 
     def set_progress(self, recording_id: str, progress: float) -> None:
@@ -143,21 +159,9 @@ class QueueModel(RowsModel):
         ids = [row["id"] for row in self._rows]
         return ids.index(recording_id) - self._running_count() if recording_id in ids else -1
 
-    def _move(self, source: int, target: int) -> None:
-        if source == target:
-            return
-        before = target + 1 if target > source else target  # Qt wants the row it goes in front of
-        self.beginMoveRows(QModelIndex(), source, source, QModelIndex(), before)
-        self._rows.insert(target, self._rows.pop(source))
-        self.endMoveRows()
-
-    def _changed(self, index: int) -> None:
-        cell = self.index(index)
-        self.dataChanged.emit(cell, cell)
-
 
 class RecordingsModel(RowsModel):
-    """The recordings, most recent first; it reloads when one changes status."""
+    """The recordings, most recent first; it reloads when one changes status, in place."""
 
     loadedChanged = Signal()
     latestChanged = Signal()
@@ -192,10 +196,6 @@ class RecordingsModel(RowsModel):
         """The first row, or the same keys with empty values when there are no recordings."""
         return self._rows[0] if self._rows else dict.fromkeys(self._roles, "")
 
-    def set_rows(self, rows: list[dict[str, Any]]) -> None:
-        super().set_rows(rows)
-        self.latestChanged.emit()
-
     @Slot()
     def refresh(self) -> None:
         self._core.call("recordings.list", subject_args(self._subject), self._on_list)
@@ -209,7 +209,8 @@ class RecordingsModel(RowsModel):
 
     def _on_list(self, reply: dict[str, Any]) -> None:
         if reply["ok"]:
-            self.set_rows([self._row(meta) for meta in reply["result"]])
+            self.update_rows([self._row(meta) for meta in reply["result"]])
+            self.latestChanged.emit()
         if not self._loaded:
             self._loaded = True
             self.loadedChanged.emit()
