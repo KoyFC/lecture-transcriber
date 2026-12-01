@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import "theme"
 import "controls"
 import "pages"
+import "recording"
 
 ApplicationWindow {
     id: window
@@ -131,6 +132,7 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         glyph: "mic"
                         text: "Recordings"
+                        badge: recorder.recording
                         current: window.section === "recordings"
                         onClicked: window.show("recordings")
                     }
@@ -184,6 +186,32 @@ ApplicationWindow {
                     text: window.error || core.status
                     color: window.error ? Theme.danger : Theme.textTertiary
                 }
+                RowLayout {
+                    visible: recorder.recording
+                    spacing: Theme.spaceSm
+
+                    Rectangle {
+                        Layout.preferredWidth: 8
+                        Layout.preferredHeight: 8
+                        radius: 4
+                        color: Theme.record
+                        SequentialAnimation on opacity {
+                            loops: Animation.Infinite
+                            running: recorder.recording && !recorder.stopping
+                            NumberAnimation { to: 0.3; duration: 600 }
+                            NumberAnimation { to: 1; duration: 600 }
+                        }
+                    }
+                    AppText {
+                        role: "captionStrong"
+                        color: Theme.record
+                        text: "REC"
+                    }
+                    RecordingClock {
+                        role: "caption"
+                        color: Theme.textSecondary
+                    }
+                }
                 AppText {
                     role: "caption"
                     color: Theme.textTertiary
@@ -191,6 +219,16 @@ ApplicationWindow {
                 }
             }
         }
+    }
+
+    // A red frame on every page while recording.
+    Rectangle {
+        anchors.fill: parent
+        z: 1000
+        color: "transparent"
+        border.width: 3
+        border.color: Theme.record
+        visible: recorder.recording
     }
 
     SetupWizard {}
