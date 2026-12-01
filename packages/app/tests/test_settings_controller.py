@@ -165,3 +165,13 @@ def test_an_optional_engine_is_offered_downloaded_and_removed(qt_app: QGuiApplic
     settings.removeEngine("openvino")
     wait_until(lambda: not engines(settings)[0]["installed"])
     core.shutdown()
+
+
+def test_the_detected_gpus_are_listed_by_name_and_kind(qt_app: QGuiApplication) -> None:
+    core, settings = started()
+    assert settings.detectedDevices == []  # nothing is known about the GPUs yet
+    wait_until(lambda: settings.detectedDevices != [])
+    assert settings.detectedDevices == [{"name": "Intel Arc", "kind": "Integrated GPU"}]
+    settings._gpus = [{"name": "RTX", "intel": False, "integrated": False}]  # pyright: ignore[reportPrivateUsage]
+    assert settings.detectedDevices == [{"name": "RTX", "kind": "Dedicated GPU"}]
+    core.shutdown()

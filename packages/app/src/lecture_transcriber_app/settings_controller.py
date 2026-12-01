@@ -74,6 +74,14 @@ class SettingsController(QObject):
             if offered or device == chosen
         ]
 
+    @Property(list, notify=changed)  # type: ignore[arg-type]
+    def detectedDevices(self) -> list[dict[str, str]]:
+        """The GPUs found, each with its name and kind; empty if none or not known yet."""
+        return [
+            {"name": gpu["name"], "kind": "Integrated GPU" if gpu["integrated"] else "Dedicated GPU"}
+            for gpu in self._gpus
+        ]
+
     @Property(dict, notify=changed)  # type: ignore[arg-type]
     def values(self) -> dict[str, Any]:
         return self._values

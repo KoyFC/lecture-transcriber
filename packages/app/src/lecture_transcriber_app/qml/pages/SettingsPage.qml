@@ -107,6 +107,25 @@ Page {
                     }
                 }
                 SettingRow {
+                    label: "Detected devices"
+                    description: settings.detectedDevices.length > 0
+                        ? ""
+                        : "No GPU found. GPUs are only detected once a model is installed; the CPU is always available"
+
+                    Column {
+                        spacing: Theme.spaceXs
+
+                        Repeater {
+                            model: settings.detectedDevices
+
+                            AppText {
+                                required property var modelData
+                                text: modelData.name + " (" + modelData.kind + ")"
+                            }
+                        }
+                    }
+                }
+                SettingRow {
                     label: "Device"
                     description: "auto: a discrete GPU, else the CPU. gpu: discrete GPU. igpu: integrated GPU (experimental, may freeze some computers)"
                     AppComboBox {
