@@ -95,7 +95,7 @@ Page {
                 }
                 SettingRow {
                     label: "Device"
-                    description: "Where the model runs"
+                    description: "auto: a discrete GPU, else the CPU. gpu: discrete GPU. igpu: integrated GPU (experimental, may freeze some computers)"
                     AppComboBox {
                         width: 240
                         model: settings.devices

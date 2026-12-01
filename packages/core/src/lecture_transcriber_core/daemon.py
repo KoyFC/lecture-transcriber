@@ -189,7 +189,10 @@ class Daemon:
             )
         except EngineError:
             return []
-        return [{"name": d.name, "intel": d.intel} for d in parse_vulkan_devices(log)]
+        return [
+            {"name": d.name, "intel": d.intel, "integrated": d.integrated}
+            for d in parse_vulkan_devices(log)
+        ]
 
     # --- recordings ---
 

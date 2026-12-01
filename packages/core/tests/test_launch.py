@@ -67,14 +67,28 @@ def test_auto_picks_the_discrete_gpu(monkeypatch: pytest.MonkeyPatch) -> None:
     assert description == "vulkan: NVIDIA GeForce RTX 3060 Laptop GPU (NVIDIA)"
 
 
-def test_auto_prefers_the_cpu_over_an_integrated_gpu(
+def _only_igpu(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    log = tmp_path / "log"
+    log.write_text(f"ggml_vulkan: 0 = {name} | uma: 1 | fp16: 1\n")
+    monkeypatch.setenv("FAKE_PRINT_FILE", str(log))
+
+
+def test_only_igpu_mode_uses_an_integrated_gpu(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    only_igpu = tmp_path / "log"
-    only_igpu.write_text("ggml_vulkan: 0 = Intel(R) UHD Graphics (Mesa) | uma: 1 | fp16: 1\n")
-    monkeypatch.setenv("FAKE_PRINT_FILE", str(only_igpu))
+    _only_igpu(tmp_path, monkeypatch, "AMD Radeon Graphics (RADV)")
     assert _prepare("auto") == (["--vad-model", "vad.bin", "-ng"], "cpu")
-    assert _prepare("gpu")[0][-2:] == ["-dev", "0"]  # asking for a GPU explicitly uses it
+    with pytest.raises(EngineStartError, match="no discrete"):
+        _prepare("gpu")
+    assert _prepare("igpu")[0][-2:] == ["-dev", "0"]
+
+
+def test_igpu_needs_an_integrated_gpu(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("FAKE_PRINT_FILE", str(DATA / "vulkan_devices.log"))
+    assert _prepare("igpu")[1].startswith("vulkan: Intel")  # the UHD in the log
+    monkeypatch.setenv("FAKE_PRINT_FILE", str(DATA / "no_devices.log"))
+    with pytest.raises(EngineStartError, match="no integrated"):
+        _prepare("igpu")
 
 
 def test_auto_falls_back_to_the_cpu_when_vulkan_does_not_start(
@@ -91,23 +105,23 @@ def test_gpu_does_not_hide_a_vulkan_failure(monkeypatch: pytest.MonkeyPatch) -> 
 
 
 def test_gpu_fails_when_there_is_no_gpu() -> None:
-    with pytest.raises(EngineStartError, match="no Vulkan GPU"):
+    with pytest.raises(EngineStartError, match="no discrete Vulkan GPU"):
         _prepare("gpu")
 
 
-def test_an_intel_gpu_runs_the_encoder_with_openvino(
+def test_an_intel_igpu_runs_the_encoder_with_openvino_only_when_asked(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    only_igpu = tmp_path / "log"
-    only_igpu.write_text("ggml_vulkan: 0 = Intel(R) Arc(TM) Graphics | uma: 1 | fp16: 1\n")
-    monkeypatch.setenv("FAKE_PRINT_FILE", str(only_igpu))
+    _only_igpu(tmp_path, monkeypatch, "Intel(R) Arc(TM) Graphics")
+    monkeypatch.setattr("lecture_transcriber_core.engine.launch.has_intel_cpu", lambda: False)
     command_for = _only_installed("cpu", "vulkan", "openvino")
     model = _model_with_encoder(tmp_path)
-    assert _prepare("auto", command_for, model) == (
+    assert _prepare("igpu", command_for, model) == (
         ["--vad-model", "vad.bin", "-oved", "GPU"],
         "openvino: GPU",
     )
-    assert _prepare("gpu", command_for, model)[1] == "openvino: GPU"
+    assert _prepare("auto", command_for, model)[1] == "cpu"
+    assert _prepare("igpu", _only_installed("cpu", "vulkan"), model)[1].startswith("vulkan: Intel")
 
 
 def test_an_intel_cpu_runs_the_encoder_with_openvino_when_there_is_no_gpu(
