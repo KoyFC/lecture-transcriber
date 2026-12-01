@@ -14,7 +14,7 @@ All notable changes to Lecture Transcriber are written here, newest version firs
 - Settings > Device has a new `igpu` option for the integrated GPU: OpenVINO on it if it is an Intel one and OpenVINO is installed, else Vulkan. It is also accepted by `settings.set` and `--device`. The daemon's `devices.gpus` tells which GPUs are `integrated`, and Settings only offers `gpu` and `igpu` when the computer has such a GPU (a saved one is always shown).
 
 ### Changed
-- `auto` and `gpu` no longer use an integrated GPU: `auto` uses a discrete GPU, else the CPU (with OpenVINO if that is an Intel one), and `gpu` fails if there is no discrete GPU. Settings > Extra engines says OpenVINO is only used with `igpu`.
+- `auto` and `gpu` no longer use an integrated GPU: `auto` uses a discrete GPU, else the CPU (with OpenVINO if that is an Intel one), and `gpu` fails if there is no discrete GPU. Settings > Extra engines says OpenVINO uses the GPU only with `igpu`.
 - The window follows the new design: a sidebar with Recordings, Subjects and Settings, a status bar, restyled pages, a recording card with a moving level meter and the live transcript, an Export menu for the transcript and a restyled setup wizard.
 - Subject colors are the eight of the design. Subjects that already exist keep their color, and new ones are blue instead of black.
 - The Package and Engine Binaries workflows skip Windows unless the repository variable `WINDOWS_BUILDS` is `true`, while Smart App Control blocks the unsigned engine (#6). Releases have no Windows installer or engines meanwhile.

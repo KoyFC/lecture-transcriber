@@ -132,10 +132,18 @@ def test_only_the_gpu_devices_that_exist_are_offered(qt_app: QGuiApplication) ->
     core.shutdown()
 
 
+def test_the_engine_note_needs_an_intel_integrated_gpu(qt_app: QGuiApplication) -> None:
+    core, settings = started()
+    wait_until(lambda: any("igpu" in e["label"] for e in engines(settings)))
+    settings._gpus = [{"intel": True, "integrated": False}]  # pyright: ignore[reportPrivateUsage]
+    assert engines(settings)[0]["label"] == "openvino (100 MB)"
+    core.shutdown()
+
+
 def test_an_optional_engine_is_offered_downloaded_and_removed(qt_app: QGuiApplication) -> None:
     core, settings = started()
     wait_until(lambda: any("igpu" in e["label"] for e in engines(settings)))
-    assert engines(settings)[0]["label"] == "openvino (100 MB) - only for the device igpu"
+    assert engines(settings)[0]["label"] == "openvino (100 MB) - uses the GPU only with igpu"
     settings.installEngine("openvino")
     wait_until(lambda: engines(settings)[0]["installed"])
     assert str(settings.installing) == ""

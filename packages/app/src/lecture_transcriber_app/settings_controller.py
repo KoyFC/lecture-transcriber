@@ -37,8 +37,9 @@ class SettingsController(QObject):
     @Property(list, notify=changed)  # type: ignore[arg-type]
     def engines(self) -> list[dict[str, Any]]:
         """The optional engines, each with a label and whether to suggest it for this computer."""
-        suits = any(gpu["intel"] for gpu in self._gpus)  # the only optional engine is OpenVINO
-        note = " - only for the device igpu" if suits else ""
+        # the only optional engine is OpenVINO, which only runs on an Intel integrated GPU
+        suits = any(gpu["intel"] and gpu["integrated"] for gpu in self._gpus)
+        note = " - uses the GPU only with igpu" if suits else ""
         return [
             {
                 **engine,
