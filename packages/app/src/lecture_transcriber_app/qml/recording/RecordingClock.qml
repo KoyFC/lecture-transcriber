@@ -20,7 +20,7 @@ AppText {
     Timer {
         interval: 1000
         repeat: true
-        running: recorder.recording
+        running: recorder.recording && !recorder.stopping
         triggeredOnStart: true
         onTriggered: clock.update()
     }

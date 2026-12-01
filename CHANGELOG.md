@@ -26,6 +26,7 @@ All notable changes to Lecture Transcriber are written here, newest version firs
 - The Package and Engine Binaries workflows skip Windows unless the repository variable `WINDOWS_BUILDS` is `true`, while Smart App Control blocks the unsigned engine (#6). Releases have no Windows installer or engines meanwhile.
 
 ### Fixed
+- The recording clock stops counting when Stop is pressed, instead of running until the recording is saved.
 - The progress bar sometimes filled from the right: after sliding while the length was unknown it kept the position where the slide stopped.
 - Recordings left as "Recording" or "Transcribing" after the app was killed or crashed stay that way forever: the daemon now repairs them when it starts and runs their transcription (or marks them "Failed" if there is no model to do it).
 - The recording clock showed a wrong time after switching pages while recording.
