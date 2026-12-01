@@ -4,12 +4,10 @@ import QtQuick.Layouts
 import QtQuick.Dialogs
 import "../theme"
 import "../controls"
-import "../recording"
 
 Page {
     id: page
     signal opened(string recordingId, real start)
-    property string subjectId: ""  // the subject new recordings get
     property string filterId: ""  // the subject the list and the search are limited to
     readonly property bool searching: searchField.text.trim() !== ""
 
@@ -60,46 +58,11 @@ Page {
                 role: "title"
                 text: "Recordings"
             }
-            SubjectBox {
-                subjectId: page.subjectId
-                onPicked: id => page.subjectId = id
-            }
             AppButton {
                 text: "Import"
                 icon.source: Theme.icon("upload")
                 enabled: !recorder.recording
                 onClicked: importDialog.open()
-            }
-            AppButton {
-                enabled: !recorder.stopping && !recorder.starting
-                kind: recorder.recording ? "danger" : "record"
-                text: recorder.stopping ? "Stopping…" : recorder.starting ? "Starting…" : recorder.recording ? "Stop" : "Record"
-                icon.source: recorder.recording ? "" : Theme.icon("mic")
-                onClicked: recorder.recording ? recorder.stop() : recorder.start("Recording", page.subjectId)
-            }
-        }
-
-        RecordingPanel {
-            Layout.fillWidth: true
-            Layout.fillHeight: recorder.recording
-            Layout.minimumHeight: 260
-        }
-
-        ColumnLayout {
-            Layout.fillWidth: true
-            visible: recorder.transcribing
-            spacing: Theme.spaceSm
-
-            AppText {
-                role: "caption"
-                color: Theme.textSecondary
-                text: recorder.waiting ? "Waiting for its turn…"
-                    : recorder.progress < 0 ? "Starting the transcription…" : "Transcribing…"
-            }
-            AppProgressBar {
-                Layout.fillWidth: true
-                indeterminate: recorder.progress < 0
-                value: recorder.progress
             }
         }
 
@@ -316,7 +279,7 @@ Page {
                 AppText {
                     Layout.alignment: Qt.AlignHCenter
                     color: Theme.textSecondary
-                    text: "Press Record or import an audio or video file."
+                    text: "Record from Home or import an audio or video file."
                 }
             }
         }
@@ -402,6 +365,6 @@ Page {
     FileDialog {
         id: importDialog
         title: "Import audio or video"
-        onAccepted: actions.importFile(selectedFile, page.subjectId)
+        onAccepted: actions.importFile(selectedFile, page.filterId === "__none__" ? "" : page.filterId)
     }
 }

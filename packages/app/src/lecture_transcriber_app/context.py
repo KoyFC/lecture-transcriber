@@ -15,15 +15,20 @@ from lecture_transcriber_app.wizard_controller import WizardController
 def context_objects(core: CoreClient) -> dict[str, QObject]:
     """Create what QML sees. The caller must keep the result alive, or QML sees null."""
     recordings = RecordingsModel(core)
+    latest = RecordingsModel(core)  # unfiltered, for Home: the list the user filters is another
     transcript = TranscriptModel(core)
     subjects = SubjectsController(core)
     subjects.changed.connect(recordings.refresh)
+    subjects.changed.connect(latest.refresh)
     transcript.subjectChanged.connect(recordings.refresh)
+    transcript.subjectChanged.connect(latest.refresh)
     actions = Actions(core)
     actions.recordingsChanged.connect(recordings.refresh)
+    actions.recordingsChanged.connect(latest.refresh)
     return {
         "core": core,
         "recordings": recordings,
+        "latest": latest,
         "transcript": transcript,
         "subjects": subjects,
         "search": SearchModel(core),

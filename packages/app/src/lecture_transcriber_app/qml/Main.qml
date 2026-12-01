@@ -8,7 +8,7 @@ import "recording"
 
 ApplicationWindow {
     id: window
-    property string section: "recordings"
+    property string section: "home"
     readonly property string error: actions.message || recorder.message
 
     width: 1100
@@ -53,7 +53,7 @@ ApplicationWindow {
 
     function show(name) {
         section = name
-        const pages = { recordings: recordingsPage, queue: queuePage, subjects: subjectsPage, settings: settingsPage }
+        const pages = { home: homePage, recordings: recordingsPage, queue: queuePage, subjects: subjectsPage, settings: settingsPage }
         stack.replace(null, pages[name], {}, StackView.Immediate)
     }
 
@@ -62,6 +62,13 @@ ApplicationWindow {
         stack.push(transcriptPage)
     }
 
+    Component {
+        id: homePage
+        HomePage {
+            onOpened: (recordingId, start) => window.openRecording(recordingId, start)
+            onQueueRequested: window.show("queue")
+        }
+    }
     Component {
         id: recordingsPage
         RecordingsPage {
@@ -134,9 +141,16 @@ ApplicationWindow {
 
                     NavItem {
                         Layout.fillWidth: true
-                        glyph: "mic"
-                        text: "Recordings"
+                        glyph: "home"
+                        text: "Home"
                         badge: recorder.recording
+                        current: window.section === "home"
+                        onClicked: window.show("home")
+                    }
+                    NavItem {
+                        Layout.fillWidth: true
+                        glyph: "file"
+                        text: "Recordings"
                         current: window.section === "recordings"
                         onClicked: window.show("recordings")
                     }
@@ -198,7 +212,7 @@ ApplicationWindow {
                 clip: true
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                initialItem: recordingsPage
+                initialItem: homePage
             }
         }
 

@@ -3,6 +3,7 @@ import os
 import sys
 import time
 from collections.abc import Callable
+from typing import Any, cast
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -117,7 +118,8 @@ def test_the_window_loads_with_the_models(qt_app: QGuiApplication) -> None:
 
 
 @pytest.mark.parametrize(
-    "page", ["RecordingsPage", "TranscriptPage", "SettingsPage", "SubjectsPage", "QueuePage"]
+    "page",
+    ["HomePage", "RecordingsPage", "TranscriptPage", "SettingsPage", "SubjectsPage", "QueuePage"],
 )
 def test_every_page_loads_without_qml_warnings(qt_app: QGuiApplication, page: str) -> None:
     QQuickStyle.setStyle("Basic")
@@ -243,4 +245,19 @@ def test_a_transcript_is_provisional_until_its_recording_is_done(qt_app: QGuiApp
 
     core.eventReceived.emit({"event": "status", "id": "r1", "status": "done"})
     wait_until(lambda: transcript.status == "done" and transcript.rowCount() == 1)
+    core.shutdown()
+
+
+def test_the_latest_recording_is_the_first_one_or_empty(qt_app: QGuiApplication) -> None:
+    core = CoreClient([sys.executable, "-c", SCRIPT])
+    recordings = RecordingsModel(core)
+
+    def latest() -> dict[str, Any]:
+        return cast(dict[str, Any], recordings.latest)
+
+    assert latest()["id"] == ""  # nothing is known yet
+    assert latest()["subjectColor"] == ""  # every key is there, so QML never reads undefined
+    core.start()
+    wait_until(lambda: latest()["id"] == "r1")
+    assert latest()["title"] == "Physics"
     core.shutdown()

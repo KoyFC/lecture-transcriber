@@ -97,6 +97,9 @@ class QueueModel(RowsModel):
     @Property(int, notify=runningCountChanged)  # type: ignore[arg-type]
     def runningCount(self) -> int:
         """How many rows at the top are running: where the waiting ones start."""
+        return self._running_count()
+
+    def _running_count(self) -> int:
         return sum(1 for row in self._rows if row["state"] == "running")
 
     def rows(self) -> list[dict[str, Any]]:
@@ -133,12 +136,12 @@ class QueueModel(RowsModel):
         """Put a waiting row at ``position`` among the waiting ones (0 is the next to run)."""
         ids = [row["id"] for row in self._rows]
         if recording_id in ids:
-            self._move(ids.index(recording_id), self.runningCount + position)
+            self._move(ids.index(recording_id), self._running_count() + position)
 
     def waiting_position(self, recording_id: str) -> int:
         """Where a row is among the waiting ones; -1 if it is not here."""
         ids = [row["id"] for row in self._rows]
-        return ids.index(recording_id) - self.runningCount if recording_id in ids else -1
+        return ids.index(recording_id) - self._running_count() if recording_id in ids else -1
 
     def _move(self, source: int, target: int) -> None:
         if source == target:
@@ -157,6 +160,7 @@ class RecordingsModel(RowsModel):
     """The recordings, most recent first; it reloads when one changes status."""
 
     loadedChanged = Signal()
+    latestChanged = Signal()
 
     def __init__(self, core: CoreClient) -> None:
         super().__init__(
@@ -182,6 +186,15 @@ class RecordingsModel(RowsModel):
     def loaded(self) -> bool:
         """Whether the list has been answered once; until then it is empty only for lack of time."""
         return self._loaded
+
+    @Property("QVariantMap", notify=latestChanged)  # type: ignore[arg-type]
+    def latest(self) -> dict[str, Any]:
+        """The first row, or the same keys with empty values when there are no recordings."""
+        return self._rows[0] if self._rows else dict.fromkeys(self._roles, "")
+
+    def set_rows(self, rows: list[dict[str, Any]]) -> None:
+        super().set_rows(rows)
+        self.latestChanged.emit()
 
     @Slot()
     def refresh(self) -> None:

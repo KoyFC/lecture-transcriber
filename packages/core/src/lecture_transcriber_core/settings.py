@@ -24,7 +24,7 @@ class Settings:
     queue_order: str = "oldest_first"  # one of QUEUE_ORDERS: which waiting transcription runs next
 
     def update(self, changes: dict[str, Any]) -> None:
-        """Apply ``changes``; raises ``ValueError`` for an unknown setting or a value not allowed."""
+        """Apply ``changes``; raises ``ValueError`` for an unknown setting or a bad value."""
         unknown = set(changes) - {f.name for f in fields(self)}
         if unknown:
             raise ValueError(f"unknown settings: {', '.join(sorted(unknown))}")

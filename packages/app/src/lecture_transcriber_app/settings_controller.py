@@ -86,7 +86,10 @@ class SettingsController(QObject):
     def detectedDevices(self) -> list[dict[str, str]]:
         """The GPUs found, each with its name and kind; empty if none or not known yet."""
         return [
-            {"name": gpu["name"], "kind": "Integrated GPU" if gpu["integrated"] else "Dedicated GPU"}
+            {
+                "name": gpu["name"],
+                "kind": "Integrated GPU" if gpu["integrated"] else "Dedicated GPU",
+            }
             for gpu in self._gpus
         ]
 

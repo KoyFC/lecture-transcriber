@@ -7,7 +7,6 @@ import pytest
 from lecture_transcriber_core.recordings import RecordingStore
 from lecture_transcriber_core.transcription_queue import Job, State, TranscriptionQueue
 
-
 SETTLE = 0.2  # the pause after a move or a release; short, to keep the tests quick
 
 

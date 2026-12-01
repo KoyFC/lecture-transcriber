@@ -82,7 +82,7 @@ class QueueController(QObject):
 
     @Slot(str)
     def endDrag(self, recording_id: str) -> None:
-        """The card was dropped: ask the core for the place it was left in, then release the queue."""
+        """The card was dropped: ask the core for its place, then release the queue."""
         position = self._model.waiting_position(recording_id)
         if self._moved and position >= 0:
             args = {"id": recording_id, "position": position}

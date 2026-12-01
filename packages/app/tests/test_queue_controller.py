@@ -107,7 +107,9 @@ def ids(model: QueueModel) -> list[str]:
     return [r["id"] for r in model.rows()]
 
 
-def test_the_queue_model_changes_rows_in_place_instead_of_resetting(qt_app: QGuiApplication) -> None:
+def test_the_queue_model_changes_rows_in_place_instead_of_resetting(
+    qt_app: QGuiApplication,
+) -> None:
     model = QueueModel()
     resets: list[bool] = []
     moves: list[bool] = []
@@ -143,7 +145,7 @@ def test_a_dragged_card_keeps_its_place_until_it_is_dropped(qt_app: QGuiApplicat
     core.start()
     wait_until(lambda: core.property("status") != "")
     core.call("three", {}, lambda _: None)
-    wait_until(lambda: queue.active)
+    wait_until(lambda: bool(queue.active))
     model = cast(QueueModel, queue.items)
     assert ids(model) == ["a", "c", "b"]
 

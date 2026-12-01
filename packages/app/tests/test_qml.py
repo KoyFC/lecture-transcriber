@@ -89,7 +89,9 @@ def test_a_menu_item_shows_its_icon_only_when_it_has_one(qt_app: QGuiApplication
     component = QQmlComponent(engine, QUrl.fromLocalFile(str(QML / "controls" / "AppMenuItem.qml")))
     item = component.create()
     assert item is not None, component.errorString()
-    icon = next(c for c in item.property("contentItem").childItems() if c.property("glyph") is not None)
+    icon = next(
+        c for c in item.property("contentItem").childItems() if c.property("glyph") is not None
+    )
     assert not icon.isVisible()
 
     item.setProperty("glyph", "trash")
