@@ -5,6 +5,7 @@ from PySide6.QtCore import QObject
 from lecture_transcriber_app.actions import Actions
 from lecture_transcriber_app.core_client import CoreClient
 from lecture_transcriber_app.models import RecordingsModel, SearchModel, TranscriptModel
+from lecture_transcriber_app.queue_controller import QueueController
 from lecture_transcriber_app.recorder_controller import RecorderController
 from lecture_transcriber_app.settings_controller import SettingsController
 from lecture_transcriber_app.subjects_controller import SubjectsController
@@ -26,6 +27,7 @@ def context_objects(core: CoreClient) -> dict[str, QObject]:
         "search": SearchModel(core),
         "actions": Actions(core),
         "recorder": RecorderController(core),
+        "queue": QueueController(core),
         "settings": SettingsController(core),
         "setup": WizardController(core),
     }

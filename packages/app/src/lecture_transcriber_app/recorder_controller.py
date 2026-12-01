@@ -18,7 +18,8 @@ class RecorderController(QObject):
         self._core = core
         self._recording = False
         self._stopping = False  # stop was pressed and the daemon has not finished the recording
-        self._transcribing = False  # the final pass of the recording runs
+        self._transcribing = False  # the final pass of the recording is running or waiting
+        self._waiting = False  # ...and it is still waiting for its turn
         self._recording_id = ""
         self._started_at = 0.0  # milliseconds since the epoch, 0 when not recording
         self._level = 0.0
@@ -39,6 +40,10 @@ class RecorderController(QObject):
     @Property(bool, notify=changed)  # type: ignore[arg-type]
     def transcribing(self) -> bool:
         return self._transcribing
+
+    @Property(bool, notify=changed)  # type: ignore[arg-type]
+    def waiting(self) -> bool:
+        return self._waiting
 
     @Property(float, notify=changed)  # type: ignore[arg-type]
     def startedAt(self) -> float:
@@ -105,6 +110,14 @@ class RecorderController(QObject):
                 self._transcribing = event["status"] == "transcribing"
                 if not self._transcribing:
                     self._progress = -1.0
+            case "queue":
+                waiting = any(
+                    i["id"] == self._recording_id and i["state"] == "waiting"
+                    for i in event["items"]
+                )
+                if waiting == self._waiting:
+                    return
+                self._waiting = waiting
             case "engine":
                 self._engine_state = event["state"]
             case "error":

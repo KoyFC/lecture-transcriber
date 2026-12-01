@@ -116,7 +116,7 @@ def test_the_window_loads_with_the_models(qt_app: QGuiApplication) -> None:
 
 
 @pytest.mark.parametrize(
-    "page", ["RecordingsPage", "TranscriptPage", "SettingsPage", "SubjectsPage"]
+    "page", ["RecordingsPage", "TranscriptPage", "SettingsPage", "SubjectsPage", "QueuePage"]
 )
 def test_every_page_loads_without_qml_warnings(qt_app: QGuiApplication, page: str) -> None:
     QQuickStyle.setStyle("Basic")
