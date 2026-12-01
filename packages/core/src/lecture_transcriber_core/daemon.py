@@ -374,6 +374,9 @@ class Daemon:
     def _cmd_queue_list(self) -> State:
         return self._queue.state()
 
+    def _cmd_queue_move(self, id: str, position: int) -> None:
+        self._queue.move(id, position)
+
     def _queue_changed(self, state: State) -> None:
         self._emit({"event": "queue", **state})
 

@@ -43,6 +43,11 @@ class QueueController(QObject):
     def refresh(self) -> None:
         self._core.call("queue.list", {}, self._on_list)
 
+    @Slot(str, int)
+    def move(self, recording_id: str, position: int) -> None:
+        """Put a waiting recording at ``position`` among the waiting ones (0 runs next)."""
+        self._core.call("queue.move", {"id": recording_id, "position": position}, lambda _: None)
+
     def _progress_of(self, item: dict[str, Any]) -> float:
         return self._progress if item["state"] == "running" else -1.0
 

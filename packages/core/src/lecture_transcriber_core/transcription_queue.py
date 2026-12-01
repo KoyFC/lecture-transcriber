@@ -46,6 +46,22 @@ class TranscriptionQueue:
                 threading.Thread(target=self._work, daemon=True).start()
             self._on_change(self._state())
 
+    def move(self, recording_id: str, position: int) -> None:
+        """Put a waiting recording at ``position`` among the waiting ones (0 runs next).
+
+        Raises ``ValueError`` if it is not waiting: the running one cannot be moved.
+        """
+        with self._lock:
+            order = self._waiting[::-1]  # next to run first
+            index = next(
+                (i for i, j in enumerate(order) if j.recording.meta.id == recording_id), -1
+            )
+            if index < 0:
+                raise ValueError("only a recording that is waiting can be moved")
+            order.insert(max(0, min(position, len(order) - 1)), order.pop(index))
+            self._waiting = order[::-1]
+            self._on_change(self._state())
+
     def state(self) -> State:
         with self._lock:
             return self._state()

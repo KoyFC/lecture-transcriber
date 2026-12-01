@@ -101,3 +101,25 @@ def test_the_count_of_finished_jobs_restarts_when_the_queue_empties(queue: Queue
     assert queue.queue.state()["done"] == 0
     queue.release("c")
     queue.wait_idle()
+
+
+def test_a_waiting_job_can_be_moved_but_the_running_one_cannot(queue: Queue) -> None:
+    for title in "abcd":
+        queue.add(title)
+        if title == "a":
+            queue.wait_started()
+    ids = {item["title"]: item["id"] for item in queue.queue.state()["items"]}
+    assert [t for t, _ in titles(queue.queue.state())] == ["a", "d", "c", "b"]
+
+    queue.queue.move(ids["b"], 0)
+    assert [t for t, _ in titles(queue.queue.state())] == ["a", "b", "d", "c"]
+    queue.queue.move(ids["b"], 99)
+    assert [t for t, _ in titles(queue.queue.state())] == ["a", "d", "c", "b"]
+    with pytest.raises(ValueError, match="waiting"):
+        queue.queue.move(ids["a"], 0)
+
+    queue.queue.move(ids["c"], 0)
+    for title in "abcd":
+        queue.release(title)
+    queue.wait_idle()
+    assert queue.ran == ["a", "c", "d", "b"]

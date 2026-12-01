@@ -62,6 +62,20 @@ Page {
                                 visible: row.running
                                 status: "transcribing"
                             }
+                            AppButton {
+                                visible: !row.running
+                                kind: "ghost"
+                                text: "↑"
+                                enabled: index > 1
+                                onClicked: queue.move(modelData.id, index - 2)
+                            }
+                            AppButton {
+                                visible: !row.running
+                                kind: "ghost"
+                                text: "↓"
+                                enabled: index < list.count - 1
+                                onClicked: queue.move(modelData.id, index)
+                            }
                             AppText {
                                 visible: !row.running
                                 role: "caption"
