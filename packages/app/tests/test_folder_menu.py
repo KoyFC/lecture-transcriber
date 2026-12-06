@@ -89,13 +89,9 @@ class Window:
             pending += item.childItems()
         raise AssertionError(f"no visible item {name!r}")
 
-    def menu(self, name: str) -> QObject:
-        found = self.window.findChild(QObject, name)
-        assert found is not None
-        return found
-
     def is_open(self, name: str) -> bool:
-        return bool(self.menu(name).property("visible"))
+        """Whether a menu of that name is open (a page that was replaced may still have one)."""
+        return any(bool(m.property("visible")) for m in self.window.findChildren(QObject, name))
 
     def right_click(self, x: float, y: float) -> None:
         QTest.mouseClick(

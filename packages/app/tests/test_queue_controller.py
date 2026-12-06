@@ -19,7 +19,7 @@ import sys, json
 def send(message):
     print(json.dumps(message), flush=True)
 DETAILS = {'created': '2026-12-01T09:30:00', 'duration_s': 65.0,
-           'subject_name': 'Physics', 'subject_color': '#112233'}
+           'subject': 's1', 'subject_name': 'Physics', 'subject_color': '#112233'}
 def queue(done, *items):
     send({'event': 'queue', 'done': done, 'pending': [],
           'items': [{'id': i, 'title': i.upper(), 'state': s, **DETAILS} for i, s in items]})
@@ -86,6 +86,7 @@ def test_it_follows_the_queue_and_the_progress_of_the_running_job(qt_app: QGuiAp
     assert left_out["created"] == "2026-12-01 09:30"
     assert left_out["duration"] == "0:01:05"
     assert (left_out["subjectName"], left_out["subjectColor"]) == ("Physics", "#112233")
+    assert left_out["subjectId"] == "s1"
     assert queue.label == "1 to transcribe"
     core.shutdown()
 

@@ -144,6 +144,12 @@ Page {
                         color: drag.active ? Theme.accentSubtle : Theme.bgApp
                         border.color: drag.active ? Theme.accent : Theme.borderDefault
 
+                        TapHandler {
+                            acceptedButtons: Qt.RightButton
+                            gesturePolicy: TapHandler.WithinBounds
+                            onTapped: recordingMenu.show(model.id, model.title, "transcribing", model.subjectId)
+                        }
+
                         // Not from the buttons: they keep their own clicks. The handler moves
                         // nothing itself: the card stays in its slot as the gap.
                         DragHandler {
@@ -262,11 +268,18 @@ Page {
                     model: queue.pending
 
                     delegate: Rectangle {
+                        objectName: "pendingRow"
                         Layout.fillWidth: true
                         implicitHeight: pendingRow.implicitHeight + 2 * Theme.spaceLg
                         radius: Theme.radiusMd
                         color: Theme.bgApp
                         border.color: Theme.borderDefault
+
+                        TapHandler {
+                            acceptedButtons: Qt.RightButton
+                            gesturePolicy: TapHandler.WithinBounds
+                            onTapped: recordingMenu.show(modelData.id, modelData.title, "pending", modelData.subjectId)
+                        }
 
                         RowLayout {
                             id: pendingRow

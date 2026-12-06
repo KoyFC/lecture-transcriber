@@ -7,7 +7,7 @@ from typing import Any, cast
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PySide6.QtCore import QCoreApplication, QPoint, Qt, QUrl
+from PySide6.QtCore import QCoreApplication, QObject, QPoint, Qt, QUrl
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine, QQmlExpression
 from PySide6.QtQuick import QQuickItem, QQuickWindow
@@ -28,7 +28,8 @@ DETAILS = {'created': None, 'duration_s': None, 'subject_name': None, 'subject_c
 def queue():
     items = [{'id': 'a', 'title': 'A', 'state': 'running', **DETAILS}]
     items += [{'id': i, 'title': i.upper(), 'state': 'waiting', **DETAILS} for i in waiting]
-    send({'event': 'queue', 'done': 0, 'items': items, 'pending': []})
+    send({'event': 'queue', 'done': 0, 'items': items,
+          'pending': [{'id': 'p', 'title': 'P', **DETAILS}]})
 for line in sys.stdin:
     r = json.loads(line)
     calls.append(r['cmd'])
@@ -131,6 +132,29 @@ def test_a_waiting_recording_is_dragged_to_a_new_place(qt_app: QGuiApplication) 
     assert page.calls()[1:] == ["queue.hold", "queue.move", "queue.release"]  # one move, on drop
     assert not page.named("ghost")[0].isVisible()
     assert page.order() == ["a", "b", "c"]
+    page.core.shutdown()
+
+
+def test_a_right_click_on_a_queue_card_or_a_left_out_row_opens_the_recording_menu(
+    qt_app: QGuiApplication,
+) -> None:
+    page = Window()
+    wait_until(lambda: len(page.named("card")) == 3 and len(page.named("pendingRow")) == 1)
+
+    def menu_is_open() -> bool:  # the Home page that was replaced may still be there, closed
+        menus = page.window.findChildren(QObject, "recordingMenu")
+        return any(bool(menu.property("visible")) for menu in menus)
+
+    for item in (page.named("card")[0], page.named("pendingRow")[0]):
+        QTest.mouseClick(
+            page.window,
+            Qt.MouseButton.RightButton,
+            Qt.KeyboardModifier.NoModifier,
+            page.center(item) - QPoint(int(item.width() // 2) - 20, 0),  # not on a button
+        )
+        wait_until(menu_is_open)
+        QTest.keyClick(page.window, Qt.Key.Key_Escape)
+        wait_until(lambda: not menu_is_open())
     page.core.shutdown()
 
 

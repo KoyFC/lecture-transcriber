@@ -489,7 +489,7 @@ class Daemon:
             **item,
             **{
                 key: row.get(key)
-                for key in ("created", "duration_s", "subject_name", "subject_color")
+                for key in ("created", "duration_s", "subject", "subject_name", "subject_color")
             },
         }
 

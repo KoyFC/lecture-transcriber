@@ -650,7 +650,7 @@ def test_a_waiting_recording_can_be_left_out_of_the_queue_and_queued_again(
     assert [i["id"] for i in state["items"]] == [first]
     [left_out] = state["pending"]
     assert (left_out["id"], left_out["title"]) == (second, "Recording")
-    assert {"created", "duration_s", "subject_name", "subject_color"} <= left_out.keys()
+    assert {"created", "duration_s", "subject", "subject_name", "subject_color"} <= left_out.keys()
     assert {"created", "duration_s"} <= state["items"][0].keys()
     assert harness.call("recording.get", id=second)["result"]["meta"]["status"] == "pending"
 
