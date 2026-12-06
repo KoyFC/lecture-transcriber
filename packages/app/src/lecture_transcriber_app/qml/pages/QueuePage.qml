@@ -16,6 +16,15 @@ Page {
     signal recordingsRequested()
     title: "Queue"
 
+    TapHandler {
+        acceptedButtons: Qt.RightButton
+        onTapped: folderMenu.popup()
+    }
+
+    FolderMenu {
+        id: folderMenu
+    }
+
     // The card that follows the pointer while a waiting one is dragged.
     Rectangle {
         id: ghost
@@ -135,6 +144,12 @@ Page {
                         color: drag.active ? Theme.accentSubtle : Theme.bgApp
                         border.color: drag.active ? Theme.accent : Theme.borderDefault
 
+                        TapHandler {
+                            acceptedButtons: Qt.RightButton
+                            gesturePolicy: TapHandler.WithinBounds
+                            onTapped: recordingMenu.show(model.id, model.title, "transcribing", model.subjectId)
+                        }
+
                         // Not from the buttons: they keep their own clicks. The handler moves
                         // nothing itself: the card stays in its slot as the gap.
                         DragHandler {
@@ -190,7 +205,8 @@ Page {
                                     objectName: "up"
                                     visible: !slot.running
                                     kind: "ghost"
-                                    text: "↑"
+                                    icon.source: Theme.icon("arrow-up")
+                                    tip: "Move up"
                                     enabled: slot.waitingIndex > 0
                                     onClicked: queue.move(model.id, slot.waitingIndex - 1)
                                 }
@@ -198,7 +214,8 @@ Page {
                                     objectName: "down"
                                     visible: !slot.running
                                     kind: "ghost"
-                                    text: "↓"
+                                    icon.source: Theme.icon("arrow-down")
+                                    tip: "Move down"
                                     enabled: slot.waitingIndex < list.count - queue.items.runningCount - 1
                                     onClicked: queue.move(model.id, slot.waitingIndex + 1)
                                 }
@@ -206,7 +223,8 @@ Page {
                                     objectName: "remove"
                                     visible: !slot.running
                                     kind: "ghost"
-                                    text: "Remove"
+                                    icon.source: Theme.icon("x")
+                                    tip: "Leave out of the queue"
                                     onClicked: queue.remove(model.id)
                                 }
                             }
@@ -253,11 +271,18 @@ Page {
                     model: queue.pending
 
                     delegate: Rectangle {
+                        objectName: "pendingRow"
                         Layout.fillWidth: true
                         implicitHeight: pendingRow.implicitHeight + 2 * Theme.spaceLg
                         radius: Theme.radiusMd
                         color: Theme.bgApp
                         border.color: Theme.borderDefault
+
+                        TapHandler {
+                            acceptedButtons: Qt.RightButton
+                            gesturePolicy: TapHandler.WithinBounds
+                            onTapped: recordingMenu.show(modelData.id, modelData.title, "pending", modelData.subjectId)
+                        }
 
                         RowLayout {
                             id: pendingRow
@@ -326,51 +351,11 @@ Page {
                     objectName: "history"
                     model: history
 
-                    delegate: ItemDelegate {
-                        id: pastRow
-                        required property var model
-                        Layout.fillWidth: true
-                        leftPadding: Theme.spaceLg
-                        rightPadding: Theme.spaceLg
-                        topPadding: Theme.spaceMd
-                        bottomPadding: Theme.spaceMd
-                        onClicked: page.opened(model.id, -1)
-
-                        TapHandler {
-                            acceptedButtons: Qt.RightButton
-                            onTapped: recordingMenu.show(pastRow.model.id, pastRow.model.title,
-                                pastRow.model.status, pastRow.model.subjectId)
-                        }
-
-                        background: Rectangle {
-                            radius: Theme.radiusMd
-                            color: pastRow.hovered ? Theme.bgSurfaceHover : Theme.bgApp
-                            border.color: Theme.borderDefault
-                        }
-                        contentItem: RowLayout {
-                            spacing: Theme.spaceLg
-
-                            Rectangle {
-                                Layout.preferredWidth: 4
-                                Layout.preferredHeight: 36
-                                radius: 2
-                                color: pastRow.model.subjectColor !== "" ? pastRow.model.subjectColor : Theme.borderStrong
-                            }
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: Theme.spaceXs
-
-                                AppText {
-                                    Layout.fillWidth: true
-                                    role: "bodyStrong"
-                                    text: pastRow.model.title
-                                    elide: Text.ElideRight
-                                }
-                                RecordingDetails {
-                                    recording: pastRow.model
-                                }
-                            }
-                        }
+                    delegate: HistoryRow {
+                        recording: model
+                        onOpened: recordingId => page.opened(recordingId, -1)
+                        onMenuRequested: (recordingId, title, status, subjectId) =>
+                            recordingMenu.show(recordingId, title, status, subjectId)
                     }
                 }
             }

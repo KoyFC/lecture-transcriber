@@ -105,7 +105,7 @@ Page {
                 }
                 SettingRow {
                     label: "Model"
-                    description: "Larger models are more accurate but slower"
+                    description: "Larger models are more accurate but slower. Downloaded models are managed in Models"
                     RowLayout {
                         Select {
                             visible: settings.installingFor !== "model"
@@ -190,38 +190,6 @@ Page {
             }
 
             Section {
-                heading: "Extra engines"
-                visible: settings.engines.length > 0
-
-                Repeater {
-                    model: settings.engines
-
-                    SettingRow {
-                        required property var modelData
-                        label: modelData.label
-
-                        RowLayout {
-                            readonly property bool downloading: settings.installingFor === "engine"
-                                && settings.installing === modelData.variant
-
-                            AppButton {
-                                visible: !parent.downloading
-                                enabled: settings.installing === ""
-                                kind: modelData.installed ? "danger" : "secondary"
-                                text: modelData.installed ? "Remove" : "Download"
-                                onClicked: modelData.installed
-                                    ? settings.removeEngine(modelData.variant)
-                                    : settings.installEngine(modelData.variant)
-                            }
-                            DownloadProgress {
-                                visible: parent.downloading
-                            }
-                        }
-                    }
-                }
-            }
-
-            Section {
                 heading: "Appearance"
 
                 SettingRow {
@@ -230,6 +198,18 @@ Page {
                         model: ["System", "Light", "Dark"]
                         currentIndex: Math.max(0, page.appearances.indexOf(settings.values.appearance || "system"))
                         onActivated: index => settings.choose("appearance", page.appearances[index])
+                    }
+                }
+                SettingRow {
+                    label: "Touchpad scroll speed"
+                    description: "How far the lists move for the same movement of your fingers"
+                    Select {
+                        objectName: "scrollSpeed"
+                        model: settings.scrollSpeeds
+                        textRole: "label"
+                        valueRole: "name"
+                        currentIndex: Math.max(0, indexOfValue(settings.values.scroll_speed || "normal"))
+                        onActivated: index => settings.choose("scroll_speed", model[index].name)
                     }
                 }
                 SettingRow {

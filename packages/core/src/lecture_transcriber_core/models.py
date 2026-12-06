@@ -1,6 +1,7 @@
 """Model catalog (Whisper and streaming recognizers) and the store that keeps them on disk."""
 
 import json
+import shutil
 from collections.abc import Mapping
 from dataclasses import dataclass
 from importlib import resources
@@ -109,6 +110,14 @@ class ModelStore:
         for remote, path in self._files(spec):
             self._downloader.download(remote, path, progress)
         return self.path_of(spec)
+
+    def remove(self, name: str) -> None:
+        """Delete the files of the named model, its OpenVINO encoder included."""
+        spec = self.spec(name)
+        for _, path in [*self._files(spec), *self._encoder_files(spec)]:
+            path.unlink(missing_ok=True)
+        if spec.kind == "streaming":  # it lives in a folder of its own
+            shutil.rmtree(self.path_of(spec).parent, ignore_errors=True)
 
     def _encoder_files(self, spec: ModelSpec) -> list[tuple[RemoteFile, Path]]:
         """Where whisper.cpp looks for the encoder: next to the model, named after it."""

@@ -1,10 +1,13 @@
 import QtQuick
+import "../theme"
 
 // Scrolls a Flickable with the mouse wheel and the touchpad as browsers do. Qt on Wayland reports
 // every wheel as a touchpad, so both kinds of device are accepted. A wheel, high-resolution ones
 // included, reports how far it turned in ``angleDelta`` (120 a notch) and the view glides ``step``
 // pixels a notch, in proportion. A touchpad reports the phases of the gesture: the view follows
-// ``pixelDelta`` while the fingers move and coasts on with their speed once they lift.
+// the fingers, ``Theme.touchpadFactor`` times as far as they move (the speed set in Settings), and
+// coasts on with their speed once they lift. A touchpad that sends no phases, only pixels, moves
+// the view by the same distance with a glide.
 WheelHandler {
     id: wheel
     property Flickable view: null
@@ -15,16 +18,27 @@ WheelHandler {
 
     acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
 
+    property real friction: 2500  // pixels per second squared: how fast a coast slows down
+
     onWheel: event => {
         if (!view)
             return
+        if (settings.debugWheel)
+            console.log("wheel", event.phase, event.pixelDelta.y, event.angleDelta.y)
         view.cancelFlick()
-        if (event.phase === Qt.NoScrollPhase)
-            glideBy(event.angleDelta.y / 120 * step)
-        else if (event.phase === Qt.ScrollEnd)
+        if (event.phase === Qt.ScrollEnd)
             coast()
+        else if (event.phase !== Qt.NoScrollPhase)
+            follow(fingerDelta(event) * Theme.touchpadFactor)
+        else if (event.angleDelta.y !== 0)
+            glideBy(event.angleDelta.y / 120 * step)
         else
-            follow(event.pixelDelta.y)
+            glideBy(event.pixelDelta.y * Theme.touchpadFactor)
+    }
+
+    // How far the fingers moved, in pixels; some systems only say it as an angle (15 pixels a notch).
+    function fingerDelta(event) {
+        return event.pixelDelta.y !== 0 ? event.pixelDelta.y : event.angleDelta.y / 8
     }
 
     function bounded(y) {
@@ -36,6 +50,8 @@ WheelHandler {
     function glideBy(delta) {
         goal = bounded((glide.running ? goal : view.contentY) - delta)
         glide.stop()
+        glide.duration = 200
+        glide.easing.type = Easing.OutCubic
         glide.to = goal
         glide.start()
     }
@@ -51,8 +67,16 @@ WheelHandler {
 
     function coast() {
         lastTime = 0
-        if (Math.abs(speed) > 100)
-            view.flick(0, speed)
+        if (Math.abs(speed) > 100) {
+            // Our own coast: the Flickable would cap its speed and stop it with its own friction.
+            const seconds = Math.abs(speed) / friction
+            goal = bounded(view.contentY - speed * seconds / 2)
+            glide.stop()
+            glide.duration = seconds * 1000
+            glide.easing.type = Easing.OutQuad
+            glide.to = goal
+            glide.start()
+        }
         speed = 0
     }
 

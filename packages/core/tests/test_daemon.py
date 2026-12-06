@@ -171,6 +171,42 @@ def test_models_list_hides_the_voice_activity_model(harness: Harness) -> None:
     assert names == ["small", "tiny"]
 
 
+def test_a_model_that_is_not_in_use_can_be_removed(harness: Harness, tmp_path: Path) -> None:
+    harness.call("settings.set", model="small")
+    assert harness.call("models.remove", name="tiny")["ok"]
+    assert not (tmp_path / "models" / "ggml-tiny.bin").exists()
+    listed = {m["name"]: m for m in harness.call("models.list")["result"]}
+    assert listed["tiny"]["installed"] is False
+    assert listed["small"]["installed"] is True
+
+
+def test_a_model_in_use_is_not_removed(harness: Harness) -> None:
+    harness.call("settings.set", model="small", live_model="tiny")
+    for name in ("small", "tiny"):
+        reply = harness.call("models.remove", name=name)
+        assert reply["ok"] is False
+        assert "in use" in reply["error"]
+
+
+def test_the_voice_activity_model_is_not_removed(harness: Harness) -> None:
+    reply = harness.call("models.remove", name=VAD_MODEL)
+    assert reply["ok"] is False
+    assert "always needed" in reply["error"]
+
+
+def test_models_list_tells_which_setting_uses_each_model(harness: Harness) -> None:
+    harness.call("settings.set", model="small", live_model="tiny")
+    uses = {m["name"]: m["in_use"] for m in harness.call("models.list")["result"]}
+    assert uses == {"small": "model", "tiny": "live_model"}
+
+
+def test_removing_a_streaming_model_deletes_its_folder(
+    streaming_harness: Harness, tmp_path: Path
+) -> None:
+    assert streaming_harness.call("models.remove", name="stream")["ok"]
+    assert not (tmp_path / "models" / "stream").exists()
+
+
 class FakeRecognizer:
     """Stands in for the streaming recognizer: hears "Hi" and ends the phrase a block later."""
 
@@ -614,7 +650,7 @@ def test_a_waiting_recording_can_be_left_out_of_the_queue_and_queued_again(
     assert [i["id"] for i in state["items"]] == [first]
     [left_out] = state["pending"]
     assert (left_out["id"], left_out["title"]) == (second, "Recording")
-    assert {"created", "duration_s", "subject_name", "subject_color"} <= left_out.keys()
+    assert {"created", "duration_s", "subject", "subject_name", "subject_color"} <= left_out.keys()
     assert {"created", "duration_s"} <= state["items"][0].keys()
     assert harness.call("recording.get", id=second)["result"]["meta"]["status"] == "pending"
 

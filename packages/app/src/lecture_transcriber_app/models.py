@@ -38,6 +38,7 @@ def clock(seconds: float) -> str:
 def recording_details(meta: dict[str, Any]) -> dict[str, Any]:
     """The date, length and subject of a recording as the lists show them."""
     return {
+        "subjectId": meta.get("subject") or "",
         "created": (meta["created"] or "")[:16].replace("T", " "),
         "duration": clock(meta["duration_s"] or 0),
         "subjectName": meta["subject_name"] or "",
@@ -121,6 +122,7 @@ class QueueModel(RowsModel):
                 "progress",
                 "created",
                 "duration",
+                "subjectId",
                 "subjectName",
                 "subjectColor",
             ],
@@ -230,7 +232,6 @@ class RecordingsModel(RowsModel):
             "id": meta["id"],
             "title": meta["title"],
             "status": meta["status"],
-            "subjectId": meta["subject"] or "",
             **recording_details(meta),
         }
 

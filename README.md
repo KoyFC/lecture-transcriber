@@ -39,6 +39,10 @@ uv run lecture-transcriber-core record --model small --seconds 60
 uv run lecture-transcriber-core export <id> --format srt
 ```
 
+Set `LECTURE_TRANSCRIBER_DEBUG_WHEEL=1` to print the phase and the distances of every wheel and
+touchpad event the window receives, to tune the touchpad scroll (Settings > Appearance > Touchpad
+scroll speed).
+
 ### Windows builds
 
 Windows Smart App Control blocks the unsigned engine, so the app cannot transcribe on Windows

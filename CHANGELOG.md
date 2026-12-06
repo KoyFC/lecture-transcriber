@@ -28,8 +28,21 @@ All notable changes to Lecture Transcriber are written here, newest version firs
 - The right-click menu of a recording also works on the latest recording of Home.
 - A history under the queue on the Queue page: the latest 20 transcriptions that finished, which open on a click, have the same right-click menu as in Recordings and lead to the Recordings page with "All recordings". An empty queue no longer hides it: it says "Nothing to transcribe" above it.
 - The Queue block of the sidebar has an icon, and each drop-down of the settings is as wide as the option chosen, with its text at the right. A drop-down's list is as wide as its longest option, such as a microphone's full name.
+- The daemon answers `models.remove`, which deletes a downloaded model (its OpenVINO encoder or its folder included) unless a setting uses it or it is the voice activity model, and `models.list` tells which setting uses each model (`in_use`: `model`, `live_model` or empty).
+- A Models page in the sidebar: every model with its size, whether it is downloaded and which setting uses it, with Download and Delete (after a confirmation; a model in use cannot be deleted) and how many models are installed and the room they take.
+- The Models page chooses the models: each downloaded model has "Use as model" (not for the streaming one) and "Use as live model", and says whether it is in use as the model, the live model or both.
+- A Live page in the sidebar that shows the recording in progress large: its input level and the text heard so far. The sidebar item has a red dot while recording, and the recorder bar leaves out the level and the last words on that page (the rest, Record and Stop included, stays).
+- Settings > Appearance > Touchpad scroll speed (Slow, Normal, Fast, Very fast): how many times as far as the fingers move the lists scroll. It is saved as `scroll_speed` in `settings.json` and the daemon's `settings.set` accepts it. Setting `LECTURE_TRANSCRIBER_DEBUG_WHEEL` prints every wheel and touchpad event, to tune it.
+- Right-clicking empty space on Home, Recordings or Queue offers "Open recordings folder"; Home has an "Open folder" button and the transcript has "Show in folder", which shows the folder of that recording.
+- The right-click menu of a recording also works on the recordings in the queue and in "To transcribe". The daemon's `queue` events and `queue.list` also give each recording's `subject` id.
+- Home lists the latest 5 transcriptions that finished under the queue ("Recent transcriptions"), with the same click and right-click menu as in the Queue page, and "All recordings" leads to the Recordings page. Home scrolls when it does not fit.
 
 ### Changed
+- Home says "Loading recordings…" with a progress bar until the recordings have arrived, instead of "Record your first lecture".
+- The live text and the "Not recording" message of the Live page are centered.
+- The Up, Down and Remove buttons of the queue are icons with a tooltip, and more buttons have tooltips (the list and grid views, Open folder, Back, Show in folder and Export). Recordings, folders, the queue block and the sidebar entries show a hand cursor when the pointer is over them, and a long title shows whole in a tooltip. The Model and Live model drop-downs show the size of each model.
+- Enter confirms a dialog, as Esc cancels it.
+- The extra engines (OpenVINO) moved from Settings to the Models page.
 - Stopping a recording asks for its name and whether to transcribe it now. "Add to queue" queues it; "Keep for later" (or Esc) leaves it in "To transcribe" until it is added from the Queue page, from the context menu or by clicking it. The daemon's `record.stop` replies with the `id` and `title` and leaves the recording `pending`; a recording cut short by closing the app is still transcribed on the next start.
 - The Recordings page limits the list to a subject with folders, like a file browser, instead of a drop-down: with no folder open, each subject and "No subject" (the recordings without a subject) are folders above all the recordings, and opening one shows only its recordings, under a "Recordings › Subject" title that leads back; the search stays within the folder open. The daemon's `recordings.list` and `search` accept `unassigned`.
 - `auto` and `gpu` no longer use an integrated GPU: `auto` uses a discrete GPU, else the CPU (with OpenVINO if that is an Intel one), and `gpu` fails if there is no discrete GPU. Settings > Extra engines says OpenVINO uses the GPU only with `igpu`.
@@ -39,6 +52,7 @@ All notable changes to Lecture Transcriber are written here, newest version firs
 - The Package and Engine Binaries workflows skip Windows unless the repository variable `WINDOWS_BUILDS` is `true`, while Smart App Control blocks the unsigned engine (#6). Releases have no Windows installer or engines meanwhile.
 
 ### Fixed
+- A touchpad scrolled much less than the fingers moved and stopped soon after they lifted. It now follows the fingers 2.5 times as far (adjustable, see Added), a touchpad that only reports pixels glides the same distance, and the coast after lifting the fingers no longer has the Flickable's speed limit and friction.
 - Scrolling with the mouse wheel or the touchpad works like in a web browser in every list, the transcript, the settings and the drop-downs: a notch of the wheel glides 132 pixels instead of a few, a high-resolution wheel in proportion, and a touchpad follows the fingers and coasts on when they lift. Qt on Wayland reports every wheel as a touchpad, which made the app fall back to Qt's slow default scrolling.
 - The list of recordings jumped back to the top when a recording was opened and closed, or when any recording changed. It is now updated in place and keeps where it was scrolled to.
 - The Record button says "Starting…" and is disabled until the recording has started, instead of giving no feedback.

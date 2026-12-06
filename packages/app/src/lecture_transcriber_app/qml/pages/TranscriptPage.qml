@@ -52,18 +52,35 @@ Page {
             AppButton {
                 kind: "ghost"
                 text: "Back"
+                tip: "Back to the list"
                 icon.source: Theme.icon("chevron-left")
                 onClicked: back()
             }
             AppText {
+                id: titleText
                 Layout.fillWidth: true
                 role: "title"
                 text: transcript.title
                 elide: Text.ElideRight
+
+                HoverHandler {
+                    id: titleHover
+                }
+                ToolTip.visible: titleHover.hovered && titleText.truncated
+                ToolTip.text: transcript.title
+                ToolTip.delay: 500
+            }
+            AppButton {
+                objectName: "showInFolder"
+                text: "Show in folder"
+                tip: "Show this recording's audio and transcript"
+                icon.source: Theme.icon("folder")
+                onClicked: actions.openRecordingFolder(transcript.recordingId)
             }
             AppButton {
                 id: exportButton
                 text: "Export"
+                tip: "Save the transcript as a file"
                 icon.source: Theme.icon("download")
                 onClicked: exportMenu.popup(exportButton, exportButton.width - exportMenu.implicitWidth, exportButton.height + Theme.spaceXs)
             }

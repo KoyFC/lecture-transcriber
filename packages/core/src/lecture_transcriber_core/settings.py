@@ -10,6 +10,7 @@ from lecture_transcriber_core.paths import data_dir
 
 APPEARANCES = ("system", "light", "dark")
 QUEUE_ORDERS = ("oldest_first", "newest_first")
+SCROLL_SPEEDS = ("slow", "normal", "fast", "very_fast")
 MAX_VOCABULARY_CHARS = 300  # it shares Whisper's prompt with the text so far
 
 
@@ -36,6 +37,7 @@ class Settings:
     subject_colors: bool = True
     appearance: str = "system"  # one of APPEARANCES
     queue_order: str = "oldest_first"  # one of QUEUE_ORDERS: which waiting transcription runs next
+    scroll_speed: str = "normal"  # one of SCROLL_SPEEDS: how far a touchpad moves the lists
 
     def update(self, changes: dict[str, Any]) -> None:
         """Apply ``changes``; raises ``ValueError`` for an unknown setting or a bad value."""
@@ -48,6 +50,8 @@ class Settings:
             raise ValueError(f"appearance must be one of {', '.join(APPEARANCES)}")
         if changes.get("queue_order", self.queue_order) not in QUEUE_ORDERS:
             raise ValueError(f"queue_order must be one of {', '.join(QUEUE_ORDERS)}")
+        if changes.get("scroll_speed", self.scroll_speed) not in SCROLL_SPEEDS:
+            raise ValueError(f"scroll_speed must be one of {', '.join(SCROLL_SPEEDS)}")
         if len(changes.get("vocabulary", self.vocabulary)) > MAX_VOCABULARY_CHARS:
             raise ValueError(f"vocabulary must have at most {MAX_VOCABULARY_CHARS} characters")
         for name, value in changes.items():

@@ -43,6 +43,12 @@ ApplicationWindow {
         value: settings.values.appearance || "system"
     }
 
+    Binding {
+        target: Theme
+        property: "scrollSpeed"
+        value: settings.values.scroll_speed || "normal"
+    }
+
     // The settings are needed here, not only in the Settings page: they hold the appearance.
     Connections {
         target: core
@@ -53,7 +59,7 @@ ApplicationWindow {
 
     function show(name) {
         section = name
-        const pages = { home: homePage, recordings: recordingsPage, queue: queuePage, subjects: subjectsPage, settings: settingsPage }
+        const pages = { home: homePage, live: livePage, recordings: recordingsPage, queue: queuePage, subjects: subjectsPage, models: modelsPage, settings: settingsPage }
         stack.replace(null, pages[name], {}, StackView.Immediate)
     }
 
@@ -67,7 +73,12 @@ ApplicationWindow {
         HomePage {
             onOpened: (recordingId, start) => window.openRecording(recordingId, start)
             onQueueRequested: window.show("queue")
+            onRecordingsRequested: window.show("recordings")
         }
+    }
+    Component {
+        id: livePage
+        LivePage {}
     }
     Component {
         id: recordingsPage
@@ -91,6 +102,12 @@ ApplicationWindow {
     Component {
         id: subjectsPage
         SubjectsPage {}
+    }
+    Component {
+        id: modelsPage
+        ModelsPage {
+            onSettingsRequested: window.show("settings")
+        }
     }
     Component {
         id: settingsPage
@@ -151,6 +168,14 @@ ApplicationWindow {
                     }
                     NavItem {
                         Layout.fillWidth: true
+                        glyph: "mic"
+                        text: "Live"
+                        alert: recorder.recording
+                        current: window.section === "live"
+                        onClicked: window.show("live")
+                    }
+                    NavItem {
+                        Layout.fillWidth: true
                         glyph: "file"
                         text: "Recordings"
                         current: window.section === "recordings"
@@ -162,6 +187,13 @@ ApplicationWindow {
                         text: "Subjects"
                         current: window.section === "subjects"
                         onClicked: window.show("subjects")
+                    }
+                    NavItem {
+                        Layout.fillWidth: true
+                        glyph: "box"
+                        text: "Models"
+                        current: window.section === "models"
+                        onClicked: window.show("models")
                     }
                     NavItem {
                         Layout.fillWidth: true
@@ -178,6 +210,7 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         padding: Theme.spaceMd
                         onClicked: window.show("queue")
+                        HoverHandler { cursorShape: Qt.PointingHandCursor }
 
                         contentItem: ColumnLayout {
                             spacing: Theme.spaceSm
@@ -230,6 +263,7 @@ ApplicationWindow {
 
         RecorderBar {
             Layout.fillWidth: true
+            showLive: window.section !== "live"
         }
 
         Rectangle {

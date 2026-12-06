@@ -7,6 +7,7 @@ import "../theme"
 Button {
     id: control
     property string kind: "secondary"
+    property string tip: ""  // what the button does, shown after the pointer rests on it
     readonly property color foreground: kind === "primary" ? Theme.textOnAccent
         : kind === "danger" ? Theme.danger
         : kind === "ghost" ? Theme.textSecondary
@@ -15,8 +16,8 @@ Button {
 
     implicitWidth: implicitContentWidth + leftPadding + rightPadding
     implicitHeight: Theme.controlHeight
-    leftPadding: Theme.spaceLg
-    rightPadding: Theme.spaceLg
+    leftPadding: text === "" ? Theme.spaceMd : Theme.spaceLg
+    rightPadding: leftPadding
     topPadding: Theme.spaceSm
     bottomPadding: Theme.spaceSm
     spacing: Theme.spaceSm
@@ -26,6 +27,9 @@ Button {
     icon.height: 16
     icon.color: foreground
     opacity: enabled ? 1 : 0.5
+    ToolTip.visible: tip !== "" && hovered
+    ToolTip.text: tip
+    ToolTip.delay: 500
 
     contentItem: IconLabel {
         spacing: control.spacing

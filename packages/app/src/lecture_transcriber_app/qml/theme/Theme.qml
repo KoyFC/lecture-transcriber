@@ -6,6 +6,9 @@ import QtQuick
 QtObject {
     property string theme: "neutral"
     property string mode: "system"  // "system", "light" or "dark"; Main.qml binds it to the setting
+    property string scrollSpeed: "normal"  // "slow", "normal", "fast" or "very_fast"; Main.qml binds it
+    // How many times as far as the fingers move a touchpad scrolls.
+    readonly property real touchpadFactor: ({ slow: 1.5, normal: 2.5, fast: 4, very_fast: 6 })[scrollSpeed] || 2.5
     readonly property bool dark: mode === "dark"
         || (mode === "system" && Application.styleHints.colorScheme === Qt.ColorScheme.Dark)
 
