@@ -44,6 +44,7 @@ Rectangle {
             Layout.fillWidth: true
             implicitHeight: Theme.controlHeight
             onClicked: livePopup.opened ? livePopup.close() : livePopup.open()
+            HoverHandler { cursorShape: Qt.PointingHandCursor }
 
             contentItem: AppText {
                 elide: Text.ElideLeft

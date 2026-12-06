@@ -12,6 +12,7 @@ AbstractButton {
     implicitHeight: Theme.controlHeight + Theme.spaceSm
     leftPadding: Theme.spaceMd
     rightPadding: Theme.spaceMd
+    HoverHandler { cursorShape: Qt.PointingHandCursor }
 
     contentItem: RowLayout {
         spacing: Theme.spaceMd

@@ -205,7 +205,8 @@ Page {
                                     objectName: "up"
                                     visible: !slot.running
                                     kind: "ghost"
-                                    text: "↑"
+                                    icon.source: Theme.icon("arrow-up")
+                                    tip: "Move up"
                                     enabled: slot.waitingIndex > 0
                                     onClicked: queue.move(model.id, slot.waitingIndex - 1)
                                 }
@@ -213,7 +214,8 @@ Page {
                                     objectName: "down"
                                     visible: !slot.running
                                     kind: "ghost"
-                                    text: "↓"
+                                    icon.source: Theme.icon("arrow-down")
+                                    tip: "Move down"
                                     enabled: slot.waitingIndex < list.count - queue.items.runningCount - 1
                                     onClicked: queue.move(model.id, slot.waitingIndex + 1)
                                 }
@@ -221,7 +223,8 @@ Page {
                                     objectName: "remove"
                                     visible: !slot.running
                                     kind: "ghost"
-                                    text: "Remove"
+                                    icon.source: Theme.icon("x")
+                                    tip: "Leave out of the queue"
                                     onClicked: queue.remove(model.id)
                                 }
                             }

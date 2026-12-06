@@ -145,6 +145,7 @@ Page {
                                 visible: modelRow.modelData.installed && modelRow.modelData.inUse === ""
                                 kind: "danger"
                                 text: "Delete"
+                                tip: "Delete the downloaded files"
                                 icon.source: Theme.icon("trash")
                                 onClicked: {
                                     confirmDelete.modelName = modelRow.modelData.name

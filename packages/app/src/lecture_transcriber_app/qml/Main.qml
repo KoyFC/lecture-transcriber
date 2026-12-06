@@ -210,6 +210,7 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         padding: Theme.spaceMd
                         onClicked: window.show("queue")
+                        HoverHandler { cursorShape: Qt.PointingHandCursor }
 
                         contentItem: ColumnLayout {
                             spacing: Theme.spaceSm

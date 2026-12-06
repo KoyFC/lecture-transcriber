@@ -110,17 +110,20 @@ Page {
                 objectName: "listView"
                 kind: page.viewMode === "list" ? "secondary" : "ghost"
                 icon.source: Theme.icon("list")
+                tip: "List view"
                 onClicked: page.viewMode = "list"
             }
             AppButton {
                 objectName: "gridView"
                 kind: page.viewMode === "grid" ? "secondary" : "ghost"
                 icon.source: Theme.icon("grid")
+                tip: "Grid view"
                 onClicked: page.viewMode = "grid"
             }
             AppButton {
                 objectName: "openFolder"
                 text: "Open folder"
+                tip: "Show the folder with all the recordings"
                 icon.source: Theme.icon("folder")
                 onClicked: actions.openRecordingsFolder()
             }
@@ -163,6 +166,7 @@ Page {
                     topPadding: Theme.spaceMd
                     bottomPadding: Theme.spaceMd
                     onClicked: page.opened(model.id, model.start)
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
 
                     background: Rectangle {
                         radius: Theme.radiusMd
@@ -273,6 +277,7 @@ Page {
                     topPadding: Theme.spaceMd
                     bottomPadding: Theme.spaceMd
                     onClicked: page.activate(model)
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
 
                     TapHandler {
                         acceptedButtons: Qt.RightButton
@@ -360,6 +365,7 @@ Page {
                         anchors.margins: Theme.spaceXs
                         padding: Theme.spaceMd
                         onClicked: page.activate(model)
+                        HoverHandler { cursorShape: Qt.PointingHandCursor }
 
                         TapHandler {
                             acceptedButtons: Qt.RightButton

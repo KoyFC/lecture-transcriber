@@ -104,6 +104,17 @@ class Window:
         wait_until(lambda: bool(replied))
         return answer
 
+    def open_delete_confirmation(self) -> None:
+        """Click Delete until the confirmation shows (the first click may land while it settles)."""
+        for _ in range(5):
+            QTest.qWait(200)
+            self.click(self.visible("delete")[0])
+            QTest.qWait(300)
+            if self.button_with_text("Yes") is not None:
+                QTest.qWait(300)  # its animation ends
+                return
+        raise AssertionError("the confirmation did not open")
+
     def button_with_text(self, text: str) -> QQuickItem | None:
         pending = [self.window.contentItem()]
         while pending:
@@ -127,12 +138,25 @@ def test_every_model_is_listed_and_the_one_in_use_cannot_be_deleted(
 def test_deleting_asks_first_and_then_removes_the_model(qt_app: QGuiApplication) -> None:
     page = Window()
     wait_until(lambda: len(page.visible("delete")) == 1)
-    page.click(page.visible("delete")[0])
-    wait_until(lambda: page.button_with_text("Yes") is not None)  # the confirmation opens
-    QTest.qWait(300)  # and finishes its animation
+    page.open_delete_confirmation()
     yes = page.button_with_text("Yes")
     assert yes is not None
     page.click(yes)
+    wait_until(lambda: len(page.visible("delete")) == 0)
+    assert ["models.remove", {"name": "base"}] in page.calls()
+    page.core.shutdown()
+
+
+def test_the_delete_confirmation_answers_to_the_keyboard(qt_app: QGuiApplication) -> None:
+    page = Window()
+    wait_until(lambda: len(page.visible("delete")) == 1)
+    page.open_delete_confirmation()
+    QTest.keyClick(page.window, Qt.Key.Key_Escape)  # Esc cancels
+    wait_until(lambda: page.button_with_text("Yes") is None)
+    assert page.calls() == []
+
+    page.open_delete_confirmation()
+    QTest.keyClick(page.window, Qt.Key.Key_Return)  # Enter confirms
     wait_until(lambda: len(page.visible("delete")) == 0)
     assert ["models.remove", {"name": "base"}] in page.calls()
     page.core.shutdown()

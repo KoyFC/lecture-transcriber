@@ -37,6 +37,8 @@ All notable changes to Lecture Transcriber are written here, newest version firs
 - Home lists the latest 5 transcriptions that finished under the queue ("Recent transcriptions"), with the same click and right-click menu as in the Queue page, and "All recordings" leads to the Recordings page. Home scrolls when it does not fit.
 
 ### Changed
+- The Up, Down and Remove buttons of the queue are icons with a tooltip, and more buttons have tooltips (the list and grid views, Open folder, Back, Show in folder and Export). Recordings, folders, the queue block and the sidebar entries show a hand cursor when the pointer is over them, and a long title shows whole in a tooltip. The Model and Live model drop-downs show the size of each model.
+- Enter confirms a dialog, as Esc cancels it.
 - The extra engines (OpenVINO) moved from Settings to the Models page.
 - Stopping a recording asks for its name and whether to transcribe it now. "Add to queue" queues it; "Keep for later" (or Esc) leaves it in "To transcribe" until it is added from the Queue page, from the context menu or by clicking it. The daemon's `record.stop` replies with the `id` and `title` and leaves the recording `pending`; a recording cut short by closing the app is still transcribed on the next start.
 - The Recordings page limits the list to a subject with folders, like a file browser, instead of a drop-down: with no folder open, each subject and "No subject" (the recordings without a subject) are folders above all the recordings, and opening one shows only its recordings, under a "Recordings › Subject" title that leads back; the search stays within the folder open. The daemon's `recordings.list` and `search` accept `unassigned`.

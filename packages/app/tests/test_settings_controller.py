@@ -97,7 +97,7 @@ def test_load_reads_settings_microphones_and_models(qt_app: QGuiApplication) -> 
     core, settings = started()
     wait_until(lambda: len(models(settings)) == 2)
     assert cast(list[str], settings.microphones) == ["System default", "USB mic"]
-    assert [m["label"] for m in models(settings)] == ["tiny", "small (download)"]
+    assert [m["label"] for m in models(settings)] == ["tiny · 77 MB", "small · 1.5 GB (download)"]
     assert values(settings)["language"] == "auto"
     core.shutdown()
 
@@ -113,7 +113,7 @@ def test_a_streaming_model_is_offered_for_the_live_text_only(qt_app: QGuiApplica
     wait_until(lambda: len(models(settings)) == 2)
     assert [m["name"] for m in models(settings)] == ["tiny", "small"]
     live_models = cast(list[dict[str, Any]], settings.liveModels)
-    assert live_models[-1]["label"] == "stream (download)"
+    assert live_models[-1]["label"] == "stream · 0 MB (download)"
     core.shutdown()
 
 
@@ -183,7 +183,7 @@ def test_choosing_a_missing_model_downloads_it_first(qt_app: QGuiApplication) ->
     assert str(settings.installing) == "small"
     wait_until(lambda: values(settings).get("model") == "small")
     assert str(settings.installing) == ""
-    assert [m["label"] for m in models(settings)] == ["tiny", "small"]
+    assert [m["label"] for m in models(settings)] == ["tiny · 77 MB", "small · 1.5 GB"]
     core.shutdown()
 
 

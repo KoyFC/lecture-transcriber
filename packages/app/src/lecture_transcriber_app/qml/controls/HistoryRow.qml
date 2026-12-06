@@ -17,7 +17,11 @@ ItemDelegate {
     rightPadding: Theme.spaceLg
     topPadding: Theme.spaceMd
     bottomPadding: Theme.spaceMd
+    ToolTip.visible: hovered && titleText.truncated
+    ToolTip.text: recording.title
+    ToolTip.delay: 500
     onClicked: opened(recording.id)
+    HoverHandler { cursorShape: Qt.PointingHandCursor }
 
     TapHandler {
         acceptedButtons: Qt.RightButton
@@ -44,6 +48,7 @@ ItemDelegate {
             spacing: Theme.spaceXs
 
             AppText {
+                id: titleText
                 Layout.fillWidth: true
                 role: "bodyStrong"
                 text: row.recording.title

@@ -71,6 +71,7 @@ Page {
                 AppButton {
                     objectName: "openFolder"
                     text: "Open folder"
+                    tip: "Show the folder with all the recordings"
                     icon.source: Theme.icon("folder")
                     onClicked: actions.openRecordingsFolder()
                 }
@@ -94,6 +95,7 @@ Page {
                     topPadding: Theme.spaceMd
                     bottomPadding: Theme.spaceMd
                     onClicked: page.opened(latest.latest.id, -1)
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
 
                     TapHandler {
                         acceptedButtons: Qt.RightButton
@@ -144,6 +146,7 @@ Page {
                 visible: queue.active
                 padding: Theme.spaceLg
                 onClicked: page.queueRequested()
+                HoverHandler { cursorShape: Qt.PointingHandCursor }
 
                 contentItem: ColumnLayout {
                     spacing: Theme.spaceSm

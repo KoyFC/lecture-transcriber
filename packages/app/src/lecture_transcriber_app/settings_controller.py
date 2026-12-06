@@ -282,7 +282,8 @@ class SettingsController(QObject):
             self._models = [
                 {
                     **m,
-                    "label": m["name"] + ("" if m["installed"] else " (download)"),
+                    "label": f"{m['name']} · {size_label(m['size'])}"
+                    + ("" if m["installed"] else " (download)"),
                     "sizeLabel": size_label(m["size"]),
                 }
                 for m in reply["result"]
