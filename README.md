@@ -1,7 +1,7 @@
 # lecture-transcriber
 
 Local lecture transcription on any GPU, built on [whisper.cpp](https://github.com/ggml-org/whisper.cpp).
-Everything runs on your machine.
+Transcription runs on your machine; AI summaries are optional (see the [legal notice](#legal-notice)).
 
 > **Status:** early development (phase 0). There is no installable app yet.
 > See the [roadmap](docs/ROADMAP.md) and the [changelog](CHANGELOG.md).
@@ -11,6 +11,10 @@ Everything runs on your machine.
 - `packages/core`: no UI dependencies. Downloads and verifies models, runs `whisper-server` as a
   helper process and talks to it over HTTP. It has a command line interface.
 - `packages/app`: the QML interface (PySide6). It runs `core` as a separate process.
+
+- Optional AI summaries: the transcript's text (never the audio) is sent to a provider you choose
+  (Claude or Gemini with your own API key, or any OpenAI-compatible server, including local ones
+  such as Ollama).
 
 More in [docs/architecture.md](docs/architecture.md).
 
@@ -50,6 +54,21 @@ with it on ([#6](https://github.com/KoyFC/lecture-transcriber/issues/6)). Until 
 signed, the Package and Engine Binaries workflows skip Windows. To build it again, set the
 repository variable `WINDOWS_BUILDS` to `true` (Settings > Secrets and variables > Actions >
 Variables); any other value skips Windows. The CI checks still run on Windows.
+
+## Legal notice
+
+- **Recordings.** Recording a lecture may need the lecturer's permission, and your university's
+  rules may limit it. You are responsible for how you use the recordings and transcripts.
+- **Your data.** Transcription runs on your computer, and the audio never leaves it. AI summaries
+  are optional and off by default. When you ask for one, the text of that transcript is sent to the
+  provider you chose, and that provider's terms of use and privacy policy apply to it. Check that
+  your university's rules allow sharing lectures with that service. A server that runs on your own
+  computer (such as Ollama) sends nothing out.
+- **Providers.** On Gemini's free tier, Google may use what you send to improve its products.
+  Claude works only with an API key from the Claude Console, because Anthropic does not allow other
+  apps to use Claude subscriptions. API keys are kept in your system's keyring, never in a file.
+- **No affiliation.** Lecture Transcriber is not affiliated with or endorsed by OpenAI, Anthropic or
+  Google. Summaries are written by an AI, can contain mistakes, and should not replace the lecture.
 
 ## License
 
