@@ -1,5 +1,6 @@
 import json
 import threading
+import uuid
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -53,6 +54,10 @@ def test_signing_in_registers_the_app_and_keeps_only_the_refresh_token(setup: Se
     asked = setup.fake.authorizations[0]
     assert asked["client_id"] == "dynamic_agent_client"
     assert asked["agent_name_hint"] == "Lecture Transcriber"
+    assert asked["ext_agent_host_id"].startswith("urn:uuid:")  # the form OpenAI's docs show
+    assert str(uuid.UUID(asked["ext_agent_host_id"].removeprefix("urn:uuid:"))) == (
+        asked["ext_agent_host_id"].removeprefix("urn:uuid:")
+    )
     assert asked["response_type"] == "code"
     assert asked["code_challenge_method"] == "S256"
     assert asked["resource"] == f"{setup.fake.base}/v1"

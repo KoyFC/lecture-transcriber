@@ -216,7 +216,7 @@ class ChatGpt:
             self._cancelled.clear()
             account = _read_account()
             client_id = account.get("client_id", FIRST_CLIENT_ID)
-            host_id = account.get("host_id") or uuid.uuid4().hex
+            host_id = account.get("host_id") or f"urn:uuid:{uuid.uuid4()}"
             verifier, state, nonce = token_urlsafe(64), token_urlsafe(16), token_urlsafe(16)
             challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest())
             server = _Loopback(("127.0.0.1", 0), _Callback)
