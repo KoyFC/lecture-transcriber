@@ -17,6 +17,15 @@ Page {
         return hour < 6 ? "Good night" : hour < 13 ? "Good morning" : hour < 20 ? "Good afternoon" : "Good evening"
     }
 
+    TapHandler {
+        acceptedButtons: Qt.RightButton
+        onTapped: folderMenu.popup()
+    }
+
+    FolderMenu {
+        id: folderMenu
+    }
+
     ColumnLayout {
         anchors.fill: parent
         anchors.topMargin: Theme.spaceXl
@@ -46,6 +55,12 @@ Page {
                         : "Ready when your next lecture starts."
                 }
             }
+            AppButton {
+                objectName: "openFolder"
+                text: "Open folder"
+                icon.source: Theme.icon("folder")
+                onClicked: actions.openRecordingsFolder()
+            }
         }
 
         ColumnLayout {
@@ -69,6 +84,7 @@ Page {
 
                 TapHandler {
                     acceptedButtons: Qt.RightButton
+                    gesturePolicy: TapHandler.WithinBounds
                     onTapped: recordingMenu.show(latest.latest.id, latest.latest.title,
                         latest.latest.status, latest.latest.subjectId)
                 }

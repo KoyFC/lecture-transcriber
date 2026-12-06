@@ -62,6 +62,12 @@ Page {
                 elide: Text.ElideRight
             }
             AppButton {
+                objectName: "showInFolder"
+                text: "Show in folder"
+                icon.source: Theme.icon("folder")
+                onClicked: actions.openRecordingFolder(transcript.recordingId)
+            }
+            AppButton {
                 id: exportButton
                 text: "Export"
                 icon.source: Theme.icon("download")

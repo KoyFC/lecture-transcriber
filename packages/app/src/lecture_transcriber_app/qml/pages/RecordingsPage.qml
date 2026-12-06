@@ -15,6 +15,15 @@ Page {
     readonly property string folderName: filterId === "__none__" ? "No subject"
         : (subjects.items.find(s => s.id === filterId) || { name: "" }).name
 
+    TapHandler {
+        acceptedButtons: Qt.RightButton
+        onTapped: folderMenu.popup()
+    }
+
+    FolderMenu {
+        id: folderMenu
+    }
+
     function openFolder(id) {
         filterId = id
         recordings.setFilter(id)
@@ -267,6 +276,7 @@ Page {
 
                     TapHandler {
                         acceptedButtons: Qt.RightButton
+                        gesturePolicy: TapHandler.WithinBounds
                         onTapped: page.showMenu(model.id, model.title, model.status, model.subjectId)
                     }
 
@@ -353,6 +363,7 @@ Page {
 
                         TapHandler {
                             acceptedButtons: Qt.RightButton
+                            gesturePolicy: TapHandler.WithinBounds
                             onTapped: page.showMenu(model.id, model.title, model.status, model.subjectId)
                         }
 

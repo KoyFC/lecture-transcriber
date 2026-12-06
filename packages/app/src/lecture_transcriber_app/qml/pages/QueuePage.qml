@@ -16,6 +16,15 @@ Page {
     signal recordingsRequested()
     title: "Queue"
 
+    TapHandler {
+        acceptedButtons: Qt.RightButton
+        onTapped: folderMenu.popup()
+    }
+
+    FolderMenu {
+        id: folderMenu
+    }
+
     // The card that follows the pointer while a waiting one is dragged.
     Rectangle {
         id: ghost
@@ -328,6 +337,7 @@ Page {
 
                     delegate: ItemDelegate {
                         id: pastRow
+                        objectName: "historyRow"
                         required property var model
                         Layout.fillWidth: true
                         leftPadding: Theme.spaceLg
@@ -338,6 +348,7 @@ Page {
 
                         TapHandler {
                             acceptedButtons: Qt.RightButton
+                            gesturePolicy: TapHandler.WithinBounds
                             onTapped: recordingMenu.show(pastRow.model.id, pastRow.model.title,
                                 pastRow.model.status, pastRow.model.subjectId)
                         }
