@@ -24,6 +24,7 @@ from lecture_transcriber_core.engine.errors import EngineError
 from lecture_transcriber_core.engine.process import EngineProcess
 from lecture_transcriber_core.recordings import Recording
 from lecture_transcriber_core.transcription.chunker import Chunk, Chunker
+from lecture_transcriber_core.transcription.streaming import StreamingRecognizer
 from lecture_transcriber_core.transcription.transcriber import ChunkTranscriber, EngineSupervisor
 
 EventCallback = Callable[[dict[str, Any]], None]
@@ -33,6 +34,8 @@ _SILENCE_DB = -90.0
 LIVE_MIN_S = 4.0  # the first live text appears after 4 to 8 s of speech
 LIVE_MAX_S = 8.0
 MERGE_MAX_S = 30.0  # a slow engine gets chunks joined up to this length, like the final pass
+MIXED_MIN_S = 5.0  # in a mixed language the final pass cuts shorter, so that a change of
+MIXED_MAX_S = 15.0  # language at a pause gets its own detection
 
 
 def read_samples(wav_path: Path, chunk: Chunk) -> Samples:
@@ -84,6 +87,10 @@ class LiveRecording:
     ``make_engine`` creates the engine process (see ``EngineSupervisor``). If the engine cannot
     be kept running, the live transcription stops and an "unavailable" engine event is sent,
     but the recording goes on; the final pass transcribes everything afterwards.
+
+    With ``make_recognizer`` the live text comes from that streaming recognizer instead: it is
+    sent as "partial" events while a phrase is spoken and as a "segment" when the phrase ends,
+    and the engine is not used until the final pass.
     """
 
     def __init__(
@@ -93,6 +100,8 @@ class LiveRecording:
         make_engine: Callable[[], EngineProcess],
         language: str,
         on_event: EventCallback,
+        make_recognizer: Callable[[], StreamingRecognizer] | None = None,
+        vocabulary: str = "",
     ) -> None:
         self._source = source
         self._recording = recording
@@ -101,12 +110,15 @@ class LiveRecording:
             make_engine, lambda state: on_event({"event": "engine", "state": state})
         )
         options = InferenceOptions(language, vad=True)
-        self._transcriber = ChunkTranscriber(self._supervisor, options)
+        self._transcriber = ChunkTranscriber(self._supervisor, options, vocabulary)
         self._chunks: queue.Queue[Chunk | None] = queue.Queue()
+        self._blocks: queue.Queue[Samples | None] = queue.Queue()  # for the streaming recognizer
+        self._make_recognizer = make_recognizer
         self._abandon_backlog = threading.Event()
         self._samples = 0
         self._capture_thread = threading.Thread(target=self._capture, daemon=True)
-        self._live_thread = threading.Thread(target=self._transcribe_live, daemon=True)
+        live = self._stream_live if make_recognizer else self._transcribe_live
+        self._live_thread = threading.Thread(target=live, daemon=True)
 
     def start(self) -> None:
         self._capture_thread.start()
@@ -126,6 +138,7 @@ class LiveRecording:
         if not drain:
             self._abandon_backlog.set()
         self._chunks.put(None)
+        self._blocks.put(None)
         self._live_thread.join()
         self._supervisor.close()
         meta = self._recording.meta
@@ -146,6 +159,9 @@ class LiveRecording:
                 writer.append(block)
                 self._samples += len(block)
                 self._on_event({"event": "level", "db": level_db(block)})
+                if self._make_recognizer:
+                    self._blocks.put(block)
+                    continue
                 for chunk in chunker.push(block):
                     self._chunks.put(chunk)
             if tail := chunker.finish():
@@ -190,9 +206,44 @@ class LiveRecording:
             for segment in segments:
                 self._on_event(_segment_event(self._recording, segment, final=False))
 
+    def _stream_live(self) -> None:
+        assert self._make_recognizer is not None
+        recognizer: StreamingRecognizer | None = None
+        try:
+            self._on_event({"event": "engine", "state": "starting"})
+            recognizer = self._make_recognizer()
+            self._on_event({"event": "engine", "state": "ready"})
+        except Exception as exc:  # the recording goes on without live text
+            self._unavailable(exc)
+        shown = ""
+        while (block := self._blocks.get()) is not None:
+            if recognizer is None or self._abandon_backlog.is_set():
+                continue
+            try:
+                partial, segment = recognizer.push(block)
+            except Exception as exc:
+                recognizer = None
+                self._unavailable(exc)
+                continue
+            if segment:
+                self._commit(segment)
+            if partial != shown:
+                shown = partial
+                self._on_event({"event": "partial", "id": self._recording.meta.id, "text": partial})
+        if recognizer is None or self._abandon_backlog.is_set():
+            return
+        if segment := recognizer.finish():
+            self._commit(segment)
 
-def _chunks_of(wav_path: Path) -> Iterator[Chunk]:
-    chunker = Chunker()
+    def _commit(self, segment: Segment) -> None:
+        self._recording.append_live(segment.start, segment.end, [segment])
+        self._on_event(_segment_event(self._recording, segment, final=False))
+
+    def _unavailable(self, exc: Exception) -> None:
+        self._on_event({"event": "engine", "state": "unavailable", "detail": str(exc)})
+
+
+def _chunks_of(wav_path: Path, chunker: Chunker) -> Iterator[Chunk]:
     with wave.open(str(wav_path)) as wav:
         while block := wav.readframes(BLOCK_SAMPLES):
             yield from chunker.push(np.frombuffer(block, dtype=np.int16))
@@ -205,6 +256,7 @@ def final_pass(
     make_engine: Callable[[], EngineProcess],
     language: str,
     on_event: EventCallback,
+    vocabulary: str = "",
 ) -> None:
     """Transcribe the whole recording again, more carefully than the live pass could.
 
@@ -216,11 +268,12 @@ def final_pass(
         make_engine, lambda state: on_event({"event": "engine", "state": state})
     )
     options = InferenceOptions(language, vad=True, beam_size=5, temperature_inc=0.2)
-    transcriber = ChunkTranscriber(supervisor, options)
+    transcriber = ChunkTranscriber(supervisor, options, vocabulary)
+    chunker = Chunker(min_s=MIXED_MIN_S, max_s=MIXED_MAX_S) if "+" in language else Chunker()
     meta = recording.meta
     segments: list[Segment] = []
     try:
-        for chunk in _chunks_of(recording.wav_path):
+        for chunk in _chunks_of(recording.wav_path, chunker):
             audio = read_samples(recording.wav_path, chunk)
             for segment in transcriber.transcribe(audio, chunk.start / SAMPLE_RATE):
                 segments.append(segment)

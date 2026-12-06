@@ -13,6 +13,7 @@ import sys
 import threading
 from collections.abc import Callable, Sequence
 from dataclasses import asdict
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -29,8 +30,9 @@ from lecture_transcriber_core.models import VAD_MODEL, ModelStore
 from lecture_transcriber_core.paths import index_path
 from lecture_transcriber_core.recorder import LiveRecording, final_pass, open_microphone
 from lecture_transcriber_core.recordings import Recording, RecordingStore
-from lecture_transcriber_core.settings import Settings
+from lecture_transcriber_core.settings import Settings, merge_vocabulary
 from lecture_transcriber_core.subjects import DEFAULT_COLOR, SubjectStore
+from lecture_transcriber_core.transcription.streaming import StreamingRecognizer
 from lecture_transcriber_core.transcription_queue import Job, State, TranscriptionQueue
 
 Emit = Callable[[dict[str, Any]], None]
@@ -136,7 +138,12 @@ class Daemon:
     def _cmd_settings_get(self) -> dict[str, Any]:
         return asdict(self._settings)
 
+    def _is_streaming(self, name: str | None) -> bool:
+        return any(s.name == name and s.kind == "streaming" for s in self._models.specs())
+
     def _cmd_settings_set(self, **changes: Any) -> dict[str, Any]:
+        if self._is_streaming(changes.get("model")):
+            raise ValueError("a streaming model can only be the live model")
         previous = self._settings.microphone
         self._settings.update(changes)
         if self._live is not None and self._settings.microphone != previous:
@@ -154,7 +161,12 @@ class Daemon:
 
     def _cmd_models_list(self) -> list[dict[str, Any]]:
         return [
-            {"name": s.name, "size": s.remote.size, "installed": self._models.is_installed(s)}
+            {
+                "name": s.name,
+                "kind": s.kind,
+                "size": self._models.size_of(s),
+                "installed": self._models.is_installed(s),
+            }
             for s in self._models.specs()
             if s.name != VAD_MODEL
         ]
@@ -339,9 +351,32 @@ class Daemon:
     def _launch_for_live_text(self, launch: EngineLaunch) -> EngineLaunch:
         """The engine for the text shown while recording: the live model if one is set."""
         live_model = self._settings.live_model
-        if live_model is None or live_model == self._settings.model:
+        if (
+            live_model is None
+            or live_model == self._settings.model
+            or self._is_streaming(live_model)
+        ):
             return launch
         return self._launch(live_model)
+
+    def _streaming_recognizer(self) -> Callable[[], StreamingRecognizer] | None:
+        """The recognizer that gives the live text, if the live model is a streaming one that is
+        installed; otherwise the live text comes from Whisper."""
+        live_model = self._settings.live_model
+        if (
+            live_model is None
+            or not self._is_streaming(live_model)
+            or not self._installed(live_model)
+        ):
+            return None
+        folder = self._models.path_of(self._models.spec(live_model)).parent
+        language = self._settings.language
+        return partial(StreamingRecognizer, folder, "auto" if language == "es+en" else language)
+
+    def _vocabulary_of(self, subject: str | None) -> str:
+        """The terms of ``subject`` followed by the general ones."""
+        own = self._subjects.get(subject).vocabulary if subject is not None else ""
+        return merge_vocabulary(own, self._settings.vocabulary)
 
     def _new_recording(
         self, title: str, source: str, launch: EngineLaunch, subject: str | None
@@ -349,11 +384,8 @@ class Daemon:
         recording = self._recordings.create(title, source)
         meta = recording.meta
         meta.subject = subject
-        meta.language, meta.model, meta.device = (
-            self._settings.language,
-            self._settings.model or "",
-            launch.description,
-        )
+        meta.language, meta.vocabulary = self._settings.language, self._vocabulary_of(subject)
+        meta.model, meta.device = self._settings.model or "", launch.description
         recording.save_meta()
         self._index.update(recording)
         self._busy[meta.id] = recording
@@ -371,7 +403,13 @@ class Daemon:
         source = self._open_source(recording, self._settings.microphone)
         text_launch = self._launch_for_live_text(launch)
         live = LiveRecording(
-            source, recording, text_launch.make, self._settings.language, self._emit
+            source,
+            recording,
+            text_launch.make,
+            self._settings.language,
+            self._emit,
+            self._streaming_recognizer(),
+            recording.meta.vocabulary,
         )
         live.start()
         self._live, self._live_recording = live, recording
@@ -481,7 +519,7 @@ class Daemon:
             try:
                 prepare()
                 self._status(recording, "transcribing")
-                final_pass(recording, launch().make, meta.language, self._emit)
+                final_pass(recording, launch().make, meta.language, self._emit, meta.vocabulary)
             except Exception as exc:
                 meta.status, meta.error = "failed", str(exc)
                 recording.save_meta()

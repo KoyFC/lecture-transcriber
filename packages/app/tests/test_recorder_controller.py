@@ -26,7 +26,10 @@ for line in sys.stdin:
         send({'id': r['id'], 'ok': True, 'result': {'id': 'r1'}})
         send({'event': 'engine', 'state': 'ready'})
         send({'event': 'level', 'db': -30})
+        send({'event': 'partial', 'id': 'r1', 'text': 'Hel'})
+        send({'event': 'partial', 'id': 'other', 'text': 'No'})
         send(segment('r1', ' Hello'))
+        send({'event': 'partial', 'id': 'r1', 'text': 'wor'})
         send(segment('other', 'No'))
     elif r['cmd'] == 'record.stop':
         send({'event': 'status', 'id': 'r1', 'status': 'transcribing'})
@@ -57,7 +60,9 @@ def test_it_follows_a_recording_from_start_to_final_pass(qt_app: QGuiApplication
     recorder.start("Class", "")
     assert recorder.starting  # shown at once, before the daemon has answered
     recorder.start("Class", "")  # a second press while starting is ignored
-    wait_until(lambda: recorder.liveText == "Hello ")  # the other recording's text is ignored
+    # the other recording's text is ignored; a finished phrase replaces the partial one before it
+    # and the next partial phrase is shown after it
+    wait_until(lambda: recorder.liveText == "Hello wor ")
     assert recorder.recording
     assert not recorder.starting
     assert recorder.startedAt != 0

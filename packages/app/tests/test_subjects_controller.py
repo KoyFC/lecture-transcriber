@@ -64,6 +64,8 @@ def test_subjects_are_created_recolored_and_removed(qt_app: QGuiApplication) -> 
     wait_until(lambda: items(subjects)[0]["color"] == "")
     subjects.rename("s0", "Algebra")
     wait_until(lambda: items(subjects)[0]["name"] == "Algebra")
+    subjects.setVocabulary("s0", "overfitting, dataset")
+    wait_until(lambda: items(subjects)[0].get("vocabulary") == "overfitting, dataset")
     subjects.remove("s0")
     wait_until(lambda: items(subjects) == [])
     core.shutdown()

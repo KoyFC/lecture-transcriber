@@ -7,7 +7,7 @@ from PySide6.QtCore import Property, QObject, Signal, Slot
 from lecture_transcriber_app.core_client import CoreClient
 
 _MEGABYTE = 1024 * 1024
-LANGUAGES = ["auto", "en", "es", "fr", "de", "it", "pt"]
+LANGUAGES = ["auto", "en", "es", "es+en", "fr", "de", "it", "pt"]
 QUEUE_ORDER_LABELS = [
     {"name": "oldest_first", "label": "Oldest first"},
     {"name": "newest_first", "label": "Newest first"},
@@ -38,7 +38,8 @@ class SettingsController(QObject):
 
     @Property(list, notify=changed)  # type: ignore[arg-type]
     def models(self) -> list[dict[str, Any]]:
-        return self._models
+        """The models that can transcribe the final text (streaming ones only give live text)."""
+        return [m for m in self._models if m.get("kind") != "streaming"]
 
     @Property(list, notify=changed)  # type: ignore[arg-type]
     def liveModels(self) -> list[dict[str, Any]]:

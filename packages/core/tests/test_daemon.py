@@ -8,7 +8,7 @@ import time
 import wave
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 import numpy as np
 import pytest
@@ -17,6 +17,7 @@ from lecture_transcriber_core.audio import SAMPLE_RATE
 from lecture_transcriber_core.audio.capture import FileSource
 from lecture_transcriber_core.daemon import Daemon
 from lecture_transcriber_core.download import Downloader
+from lecture_transcriber_core.engine.client import Segment
 from lecture_transcriber_core.engine.launch import prepare_engine
 from lecture_transcriber_core.engines import EngineStore
 from lecture_transcriber_core.index import Index
@@ -38,6 +39,24 @@ def _spec(folder: Path, name: str) -> ModelSpec:
     )
 
 
+def _streaming_spec(folder: Path) -> ModelSpec:
+    """A streaming model: four small files in a folder of its own."""
+    (folder / "stream").mkdir()
+    remotes = {}
+    for name in ("encoder.int8.onnx", "decoder.int8.onnx", "tokens.txt"):
+        path = folder / "stream" / name
+        path.write_bytes(name.encode())
+        remotes[name] = RemoteFile("http://unused", path.stat().st_size, sha256_of(path))
+    extra = tuple((name, remote) for name, remote in remotes.items() if name != "encoder.int8.onnx")
+    return ModelSpec(
+        "stream",
+        "stream/encoder.int8.onnx",
+        remotes["encoder.int8.onnx"],
+        kind="streaming",
+        extra_files=extra,
+    )
+
+
 def _write_wav(path: Path, seconds: int) -> None:
     samples = np.random.default_rng(0).integers(-8000, 8000, seconds * SAMPLE_RATE)
     with wave.open(str(path), "wb") as wav:
@@ -55,11 +74,13 @@ def audio_file(tmp_path: Path) -> Path:
 
 
 class Harness:
-    def __init__(self, tmp_path: Path, audio_file: Path) -> None:
+    def __init__(self, tmp_path: Path, audio_file: Path, streaming: bool = False) -> None:
         self.messages: list[dict[str, Any]] = []
         folder = tmp_path / "models"
         folder.mkdir(exist_ok=True)
         specs = {name: _spec(folder, name) for name in ("small", "tiny", VAD_MODEL)}
+        if streaming:
+            specs["stream"] = _streaming_spec(folder)
         self.daemon = Daemon(
             self.messages.append,
             RecordingStore(tmp_path / "recordings"),
@@ -93,6 +114,16 @@ class Harness:
 def harness(tmp_path: Path, audio_file: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Harness]:
     monkeypatch.setenv(DATA_DIR_ENV, str(tmp_path / "data"))
     harness = Harness(tmp_path, audio_file)
+    yield harness
+    harness.daemon.shutdown()
+
+
+@pytest.fixture
+def streaming_harness(
+    tmp_path: Path, audio_file: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[Harness]:
+    monkeypatch.setenv(DATA_DIR_ENV, str(tmp_path / "data"))
+    harness = Harness(tmp_path, audio_file, streaming=True)
     yield harness
     harness.daemon.shutdown()
 
@@ -138,6 +169,120 @@ def test_gpus_are_listed_once_the_model_is_installed(
 def test_models_list_hides_the_voice_activity_model(harness: Harness) -> None:
     names = [model["name"] for model in harness.call("models.list")["result"]]
     assert names == ["small", "tiny"]
+
+
+class FakeRecognizer:
+    """Stands in for the streaming recognizer: hears "Hi" and ends the phrase a block later."""
+
+    created: ClassVar[list[tuple[Path, str]]] = []
+
+    def __init__(self, folder: Path, language: str) -> None:
+        self.created.append((folder, language))
+        self._blocks = 0
+
+    def push(self, block: Any) -> tuple[str, Segment | None]:
+        self._blocks += 1
+        if self._blocks == 1:
+            return "Hi", None
+        return "", Segment(0.0, 0.2, "Hi.") if self._blocks == 2 else None
+
+    def finish(self) -> Segment | None:
+        return None
+
+
+def test_models_list_tells_streaming_models_apart(streaming_harness: Harness) -> None:
+    listed = {m["name"]: m for m in streaming_harness.call("models.list")["result"]}
+    assert listed["small"]["kind"] == "whisper"
+    assert listed["stream"]["kind"] == "streaming"
+    assert listed["stream"]["size"] == len("encoder.int8.onnxdecoder.int8.onnxtokens.txt")
+    assert listed["stream"]["installed"] is True
+
+
+def test_a_streaming_model_can_only_be_the_live_model(streaming_harness: Harness) -> None:
+    reply = streaming_harness.call("settings.set", model="stream")
+    assert reply["ok"] is False
+    assert "live model" in reply["error"]
+    assert streaming_harness.call("settings.set", model="small", live_model="stream")["ok"]
+
+
+def test_a_streaming_live_model_gives_the_live_text_without_whisper(
+    streaming_harness: Harness, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("lecture_transcriber_core.daemon.StreamingRecognizer", FakeRecognizer)
+    monkeypatch.setattr(FakeRecognizer, "created", [])
+    monkeypatch.setenv("FAKE_COUNT_FILE", str(tmp_path / "count"))
+    streaming_harness.call(
+        "settings.set", model="small", live_model="stream", language="es", device="cpu"
+    )
+    streaming_harness.call("record.start")
+    streaming_harness.wait_for(lambda m: m.get("event") == "partial" and m["text"] == "Hi")
+    segment = streaming_harness.wait_for(lambda m: m.get("event") == "segment")
+    streaming_harness.call("record.stop")
+
+    assert segment["text"] == "Hi."
+    assert FakeRecognizer.created == [(tmp_path / "models" / "stream", "es")]
+    assert not (tmp_path / "count").exists()  # whisper-server was not asked for live text
+
+
+def test_a_mixed_language_and_the_vocabulary_belong_to_the_recording(
+    streaming_harness: Harness, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("lecture_transcriber_core.daemon.StreamingRecognizer", FakeRecognizer)
+    monkeypatch.setattr(FakeRecognizer, "created", [])
+    streaming_harness.call(
+        "settings.set",
+        model="small",
+        live_model="stream",
+        language="es+en",
+        vocabulary="overfitting",
+        device="cpu",
+    )
+    recording_id = streaming_harness.call("record.start")["result"]["id"]
+    streaming_harness.call("settings.set", language="fr", vocabulary="")  # later changes
+    streaming_harness.call("record.stop")
+
+    meta = streaming_harness.call("recording.get", id=recording_id)["result"]["meta"]
+    assert (meta["language"], meta["vocabulary"]) == ("es+en", "overfitting")
+    assert FakeRecognizer.created == [(tmp_path / "models" / "stream", "auto")]
+
+
+def test_the_vocabulary_of_the_subject_comes_before_the_general_one(
+    streaming_harness: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("lecture_transcriber_core.daemon.StreamingRecognizer", FakeRecognizer)
+    streaming_harness.call(
+        "settings.set", model="small", live_model="stream", vocabulary="dataset, GPU", device="cpu"
+    )
+    subject = streaming_harness.call("subjects.create", name="AI")["result"]["id"]
+    streaming_harness.call("subjects.update", id=subject, vocabulary="overfitting, dataset")
+
+    with_subject = streaming_harness.call("record.start", subject=subject)["result"]["id"]
+    streaming_harness.call("record.stop")
+    without = streaming_harness.call("record.start")["result"]["id"]
+    streaming_harness.call("record.stop")
+
+    def vocabulary(id: str) -> str:
+        return streaming_harness.call("recording.get", id=id)["result"]["meta"]["vocabulary"]
+
+    assert vocabulary(with_subject) == "overfitting, dataset, GPU"
+    assert vocabulary(without) == "dataset, GPU"
+
+
+def test_a_streaming_live_model_that_is_not_installed_falls_back_to_whisper(
+    streaming_harness: Harness, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("lecture_transcriber_core.daemon.StreamingRecognizer", FakeRecognizer)
+    monkeypatch.setattr(FakeRecognizer, "created", [])
+    (tmp_path / "models" / "stream" / "tokens.txt").unlink()
+    streaming_harness.call(
+        "settings.set", model="small", live_model="stream", language="en", device="cpu"
+    )
+    streaming_harness.call("record.start")
+    segment = streaming_harness.wait_for(lambda m: m.get("event") == "segment")
+    streaming_harness.call("record.stop")
+
+    assert segment["text"] == "Hello world."
+    assert FakeRecognizer.created == []
 
 
 def test_recording_needs_a_chosen_model(harness: Harness) -> None:
@@ -279,7 +424,7 @@ def test_subjects_are_created_renamed_and_deleted(harness: Harness) -> None:
     assert created["color"] == DEFAULT_COLOR
     harness.call("subjects.update", id=created["id"], name="Chemistry", color=None)
     assert harness.call("subjects.list")["result"] == [
-        {"id": created["id"], "name": "Chemistry", "color": None}
+        {"id": created["id"], "name": "Chemistry", "color": None, "vocabulary": ""}
     ]
     assert harness.call("subjects.create", name="chemistry")["ok"] is False
     assert harness.call("subjects.delete", id=created["id"])["ok"] is True
@@ -443,7 +588,9 @@ def test_a_waiting_recording_can_be_left_out_of_the_queue_and_queued_again(
 ) -> None:
     gate = threading.Event()
 
-    def slow_final_pass(recording: Recording, make: Any, language: str, emit: Any) -> None:
+    def slow_final_pass(
+        recording: Recording, make: Any, language: str, emit: Any, vocabulary: str
+    ) -> None:
         gate.wait(10)
         recording.meta.status = "done"
         recording.save_meta()
@@ -485,7 +632,9 @@ def test_the_queue_order_setting_decides_where_new_recordings_go_at_once(
 ) -> None:
     gate = threading.Event()
 
-    def slow_final_pass(recording: Recording, make: Any, language: str, emit: Any) -> None:
+    def slow_final_pass(
+        recording: Recording, make: Any, language: str, emit: Any, vocabulary: str
+    ) -> None:
         gate.wait(10)
         recording.meta.status = "done"
         recording.save_meta()
@@ -531,7 +680,9 @@ def test_a_recording_left_out_of_the_queue_stays_out_when_the_daemon_restarts(
 def _hold_final_passes(monkeypatch: pytest.MonkeyPatch) -> threading.Event:
     gate = threading.Event()
 
-    def slow_final_pass(recording: Recording, make: Any, language: str, emit: Any) -> None:
+    def slow_final_pass(
+        recording: Recording, make: Any, language: str, emit: Any, vocabulary: str
+    ) -> None:
         gate.wait(10)
         recording.meta.status = "done"
         recording.save_meta()

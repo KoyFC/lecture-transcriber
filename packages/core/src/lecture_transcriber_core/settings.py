@@ -10,12 +10,26 @@ from lecture_transcriber_core.paths import data_dir
 
 APPEARANCES = ("system", "light", "dark")
 QUEUE_ORDERS = ("oldest_first", "newest_first")
+MAX_VOCABULARY_CHARS = 300  # it shares Whisper's prompt with the text so far
+
+
+def merge_vocabulary(*lists: str) -> str:
+    """Join comma-separated term lists, without repeats, keeping what fits the prompt."""
+    merged: list[str] = []
+    for term in (t.strip() for text in lists for t in text.split(",")):
+        if not term or term.casefold() in {m.casefold() for m in merged}:
+            continue
+        if len(", ".join([*merged, term])) > MAX_VOCABULARY_CHARS:
+            break
+        merged.append(term)
+    return ", ".join(merged)
 
 
 @dataclass(slots=True)
 class Settings:
     microphone: str | None = None  # None: the system default
-    language: str = "auto"
+    language: str = "auto"  # a code, "auto", or codes joined with "+" such as "es+en"
+    vocabulary: str = ""  # words the transcript should spell as written, such as technical terms
     model: str | None = None  # None until the first-run wizard has picked one
     live_model: str | None = None  # a faster model for the text shown while recording; None: model
     device: str = "auto"  # one of DEVICES
@@ -34,6 +48,8 @@ class Settings:
             raise ValueError(f"appearance must be one of {', '.join(APPEARANCES)}")
         if changes.get("queue_order", self.queue_order) not in QUEUE_ORDERS:
             raise ValueError(f"queue_order must be one of {', '.join(QUEUE_ORDERS)}")
+        if len(changes.get("vocabulary", self.vocabulary)) > MAX_VOCABULARY_CHARS:
+            raise ValueError(f"vocabulary must have at most {MAX_VOCABULARY_CHARS} characters")
         for name, value in changes.items():
             setattr(self, name, value)
 

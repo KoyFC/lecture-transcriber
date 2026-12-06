@@ -9,6 +9,11 @@ REPO = "ggerganov/whisper.cpp"
 NAMES = ["tiny", "tiny.en", "base", "base.en", "small", "medium", "large-v3-turbo"]
 VAD_REPO = "ggml-org/whisper-vad"  # voice activity detection, used by every transcription
 VAD_NAME = "silero-v5.1.2"
+STREAMING_NAME = "nemotron-3.5-streaming"  # the live-text recognizer; every file is pinned
+STREAMING_REPO = "csukuangfj2/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11"
+STREAMING_REVISION = "ab43d895f5985b1bbab8b6eac8607fcdc05343f3"
+STREAMING_ENCODER = "encoder.int8.onnx"  # the main file; the others are listed in extra_files
+STREAMING_EXTRA_FILES = ["decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"]
 OPENVINO_ENCODER = "openvino_encoder_model"  # the .xml and .bin of OpenVINO/whisper-<name>-fp16-ov
 OUT = (
     Path(__file__).resolve().parents[1]
@@ -49,6 +54,34 @@ def encoder_entry(name: str) -> dict[str, dict[str, object]]:
     return entry
 
 
+def streaming_entry() -> dict[str, object]:
+    """The streaming recognizer: a folder of files of one pinned Hugging Face revision."""
+    files = {
+        f["path"]: f
+        for f in fetch(
+            f"https://huggingface.co/api/models/{STREAMING_REPO}/tree/{STREAMING_REVISION}"
+        )  # type: ignore[union-attr]
+    }
+
+    def remote(filename: str) -> dict[str, object]:
+        url = f"https://huggingface.co/{STREAMING_REPO}/resolve/{STREAMING_REVISION}/{filename}"
+        listed = files[filename]
+        sha256 = (
+            listed["lfs"]["oid"]
+            if "lfs" in listed
+            else hashlib.sha256(fetch_bytes(url)).hexdigest()
+        )
+        return {"url": url, "size": listed["size"], "sha256": sha256}
+
+    return {
+        "name": STREAMING_NAME,
+        "filename": f"{STREAMING_NAME}/{STREAMING_ENCODER}",
+        "kind": "streaming",
+        **remote(STREAMING_ENCODER),
+        "extra_files": [{"filename": f, **remote(f)} for f in STREAMING_EXTRA_FILES],
+    }
+
+
 def main() -> None:
     info = fetch(f"https://huggingface.co/api/models/{REPO}")
     revision = info["sha"]  # type: ignore[index]
@@ -69,6 +102,7 @@ def main() -> None:
                 "openvino_encoder": encoder_entry(name),
             }
         )
+    models.append(streaming_entry())
     vad_revision = fetch(f"https://huggingface.co/api/models/{VAD_REPO}")["sha"]  # type: ignore[index]
     vad_filename = f"ggml-{VAD_NAME}.bin"
     vad_files = {

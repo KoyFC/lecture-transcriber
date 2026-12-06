@@ -1,4 +1,4 @@
-"""Whisper model catalog and the store that keeps them on disk."""
+"""Model catalog (Whisper and streaming recognizers) and the store that keeps them on disk."""
 
 import json
 from collections.abc import Mapping
@@ -21,12 +21,18 @@ class UnknownModelError(KeyError):
 
 @dataclass(frozen=True, slots=True)
 class ModelSpec:
-    """A downloadable GGML Whisper model."""
+    """A downloadable model: a GGML Whisper model, or a streaming recognizer of several files.
+
+    A streaming model lives in its own folder: ``filename`` (with that folder) is its encoder and
+    ``extra_files`` are the other files, named relative to the same folder.
+    """
 
     name: str
     filename: str
     remote: RemoteFile
     openvino_encoder: tuple[RemoteFile, RemoteFile] | None = None  # the .xml and the .bin
+    kind: str = "whisper"  # "whisper" or "streaming"
+    extra_files: tuple[tuple[str, RemoteFile], ...] = ()
 
 
 def _encoder(entry: dict[str, Any] | None) -> tuple[RemoteFile, RemoteFile] | None:
@@ -45,6 +51,11 @@ def load_catalog() -> dict[str, ModelSpec]:
             filename=entry["filename"],
             remote=RemoteFile(entry["url"], entry["size"], entry["sha256"]),
             openvino_encoder=_encoder(entry.get("openvino_encoder")),
+            kind=entry.get("kind", "whisper"),
+            extra_files=tuple(
+                (f["filename"], RemoteFile(f["url"], f["size"], f["sha256"]))
+                for f in entry.get("extra_files", ())
+            ),
         )
         for entry in entries
     }
@@ -79,13 +90,25 @@ class ModelStore:
         """Return where the model lives (it may not be installed yet)."""
         return self._folder / spec.filename
 
+    def _files(self, spec: ModelSpec) -> list[tuple[RemoteFile, Path]]:
+        """Every file of the model: the main one, then the extra ones next to it."""
+        folder = self.path_of(spec).parent
+        extra = [(remote, folder / filename) for filename, remote in spec.extra_files]
+        return [(spec.remote, self.path_of(spec)), *extra]
+
+    def size_of(self, spec: ModelSpec) -> int:
+        """Return the bytes to download for the whole model."""
+        return sum(remote.size for remote, _ in self._files(spec))
+
     def is_installed(self, spec: ModelSpec) -> bool:
-        return spec.remote.is_satisfied_by(self.path_of(spec))
+        return all(remote.is_satisfied_by(path) for remote, path in self._files(spec))
 
     def ensure_installed(self, name: str, progress: ProgressCallback | None = None) -> Path:
-        """Download the named model if needed and return its verified path."""
+        """Download the named model if needed and return the verified path of its main file."""
         spec = self.spec(name)
-        return self._downloader.download(spec.remote, self.path_of(spec), progress)
+        for remote, path in self._files(spec):
+            self._downloader.download(remote, path, progress)
+        return self.path_of(spec)
 
     def _encoder_files(self, spec: ModelSpec) -> list[tuple[RemoteFile, Path]]:
         """Where whisper.cpp looks for the encoder: next to the model, named after it."""

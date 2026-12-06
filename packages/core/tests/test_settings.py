@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 from lecture_transcriber_core.paths import DATA_DIR_ENV
-from lecture_transcriber_core.settings import Settings
+from lecture_transcriber_core.settings import MAX_VOCABULARY_CHARS, Settings, merge_vocabulary
 
 
 @pytest.fixture(autouse=True)
@@ -22,6 +22,7 @@ def test_defaults_when_nothing_was_saved() -> None:
     assert settings.appearance == "system"
     assert settings.live_model is None
     assert settings.queue_order == "oldest_first"
+    assert settings.vocabulary == ""
 
 
 def test_settings_survive_a_restart() -> None:
@@ -33,6 +34,7 @@ def test_settings_survive_a_restart() -> None:
             "device": "gpu",
             "appearance": "dark",
             "queue_order": "newest_first",
+            "vocabulary": "overfitting, dataset",
         }
     )
     settings.save()
@@ -60,3 +62,21 @@ def test_a_bad_queue_order_is_refused() -> None:
     with pytest.raises(ValueError, match="queue_order must be one of oldest_first, newest_first"):
         settings.update({"queue_order": "random"})
     assert settings == Settings()
+
+
+def test_the_vocabulary_has_a_limit_because_it_shares_the_prompt() -> None:
+    settings = Settings()
+    settings.update({"vocabulary": "x" * MAX_VOCABULARY_CHARS})
+    with pytest.raises(ValueError, match="vocabulary must have at most 300 characters"):
+        settings.update({"vocabulary": "x" * (MAX_VOCABULARY_CHARS + 1)})
+    assert len(settings.vocabulary) == MAX_VOCABULARY_CHARS
+
+
+def test_merged_vocabularies_have_no_repeats_and_fit_the_limit() -> None:
+    assert (
+        merge_vocabulary("overfitting, Dataset", "dataset, GPU,  ") == "overfitting, Dataset, GPU"
+    )
+    long = ", ".join(f"term{n}" for n in range(100))
+    merged = merge_vocabulary("first", long)
+    assert merged.startswith("first, term0")
+    assert len(merged) <= MAX_VOCABULARY_CHARS

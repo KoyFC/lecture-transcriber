@@ -18,6 +18,8 @@ RESPONSE = {
     "segments": [{"id": 0, "text": " Hello world.", "start": 0.0, "end": 2.0}],
 }
 
+if probabilities := os.environ.get("FAKE_LANGUAGE_PROBABILITIES"):
+    RESPONSE["language_probabilities"] = json.loads(probabilities)  # type: ignore[assignment]
 if text := os.environ.get("FAKE_TEXT"):
     RESPONSE["text"] = RESPONSE["segments"][0]["text"] = text
 if print_file := os.environ.get("FAKE_PRINT_FILE"):
