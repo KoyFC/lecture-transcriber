@@ -7,6 +7,13 @@ import "../controls"
 Page {
     id: page
     readonly property var appearances: ["system", "light", "dark"]
+    readonly property string summaryProvider: settings.values.summary_provider || "none"
+    readonly property bool needsKey: ["anthropic", "gemini", "openai_compatible"].indexOf(summaryProvider) >= 0
+    readonly property var keyHelps: ({
+        "anthropic": "Create one at console.anthropic.com. Claude subscriptions (Pro, Max) cannot be used by other apps",
+        "gemini": "Create one at aistudio.google.com. On the free tier Google may use what you send to improve its products",
+        "openai_compatible": "Optional for servers that run on this computer"
+    })
 
     // Each select is as wide as the option chosen, up to a limit. Longer options, like the names
     // of some microphones, are cut there and shown whole in the list.
@@ -185,6 +192,116 @@ Page {
                         model: settings.devices
                         currentIndex: Math.max(0, model.indexOf(settings.values.device))
                         onActivated: index => settings.choose("device", model[index])
+                    }
+                }
+            }
+
+            Section {
+                heading: "AI summaries"
+
+                SettingRow {
+                    label: "Provider"
+                    description: "The audio never leaves your computer. To summarize a recording, the text of its transcript is sent to the provider you choose"
+                    Select {
+                        objectName: "summaryProvider"
+                        model: settings.summaryProviders
+                        textRole: "label"
+                        valueRole: "name"
+                        currentIndex: Math.max(0, indexOfValue(page.summaryProvider))
+                        onActivated: index => settings.chooseSummaryProvider(model[index].name)
+                    }
+                }
+                SettingRow {
+                    visible: page.summaryProvider !== "none"
+                    label: "Model"
+                    description: "Leave it empty to use the default one" + (page.summaryProvider === "openai_compatible" ? " (this provider has none: type the model's name)" : "")
+                    AppTextField {
+                        objectName: "summaryModel"
+                        width: 320
+                        placeholderText: settings.defaultModels[page.summaryProvider] || "model name"
+                        text: settings.values.summary_model || ""
+                        onEditingFinished: if (text !== (settings.values.summary_model || "")) settings.choose("summary_model", text)
+                    }
+                }
+                SettingRow {
+                    visible: page.summaryProvider === "openai_compatible"
+                    label: "Server URL"
+                    description: "Empty for OpenAI. For Ollama use http://localhost:11434/v1 and raise its context length for long lectures, or the start of the lecture may be cut off"
+                    AppTextField {
+                        objectName: "summaryBaseUrl"
+                        width: 320
+                        placeholderText: "https://api.openai.com/v1"
+                        text: settings.values.summary_base_url || ""
+                        onEditingFinished: if (text !== (settings.values.summary_base_url || "")) settings.choose("summary_base_url", text)
+                    }
+                }
+                SettingRow {
+                    visible: page.needsKey
+                    label: "API key"
+                    description: page.keyHelps[page.summaryProvider] || ""
+                    RowLayout {
+                        AppTextField {
+                            id: keyField
+                            objectName: "apiKey"
+                            width: 240
+                            echoMode: TextInput.Password
+                            placeholderText: settings.summaryStatus[page.summaryProvider] ? "Saved - type to replace" : "Paste your key"
+                        }
+                        AppButton {
+                            objectName: "saveKey"
+                            text: "Save"
+                            enabled: keyField.text.trim() !== ""
+                            onClicked: {
+                                settings.saveKey(page.summaryProvider, keyField.text)
+                                keyField.text = ""
+                            }
+                        }
+                        AppButton {
+                            objectName: "removeKey"
+                            kind: "danger"
+                            text: "Remove"
+                            visible: settings.summaryStatus[page.summaryProvider] === true
+                            onClicked: settings.clearKey(page.summaryProvider)
+                        }
+                    }
+                }
+            }
+            AppText {
+                Layout.fillWidth: true
+                role: "caption"
+                color: Theme.textTertiary
+                wrapMode: Text.Wrap
+                text: "Lecture Transcriber is not affiliated with OpenAI, Anthropic or Google. Their terms and privacy policies apply to what you send them, and summaries can contain mistakes."
+            }
+
+            Section {
+                heading: "Extra engines"
+                visible: settings.engines.length > 0
+
+                Repeater {
+                    model: settings.engines
+
+                    SettingRow {
+                        required property var modelData
+                        label: modelData.label
+
+                        RowLayout {
+                            readonly property bool downloading: settings.installingFor === "engine"
+                                && settings.installing === modelData.variant
+
+                            AppButton {
+                                visible: !parent.downloading
+                                enabled: settings.installing === ""
+                                kind: modelData.installed ? "danger" : "secondary"
+                                text: modelData.installed ? "Remove" : "Download"
+                                onClicked: modelData.installed
+                                    ? settings.removeEngine(modelData.variant)
+                                    : settings.installEngine(modelData.variant)
+                            }
+                            DownloadProgress {
+                                visible: parent.downloading
+                            }
+                        }
                     }
                 }
             }

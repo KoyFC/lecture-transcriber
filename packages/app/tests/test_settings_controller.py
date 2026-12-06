@@ -19,6 +19,7 @@ import sys, json
 values = {'microphone': None, 'language': 'auto', 'model': None, 'device': 'auto'}
 installed = {'tiny': True, 'small': False}
 openvino = {'installed': False}
+keys = {'anthropic': False, 'gemini': False, 'openai_compatible': False}
 def send(message):
     print(json.dumps(message), flush=True)
 for line in sys.stdin:
@@ -40,6 +41,12 @@ for line in sys.stdin:
         openvino['installed'] = False
     if r['cmd'] == 'engines.list':
         result = [{'variant': 'openvino', 'size': 104857600, **openvino}]
+    if r['cmd'] == 'summary.set_key':
+        keys[r['args']['provider']] = True
+    if r['cmd'] == 'summary.clear_key':
+        keys[r['args']['provider']] = False
+    if r['cmd'] == 'summary.status':
+        result = {**keys, 'chatgpt': False}
     if r['cmd'] == 'devices.gpus':
         result = [{'name': 'Intel Arc', 'intel': True, 'integrated': True}]
     if r['cmd'] in ('settings.get', 'settings.set'):
@@ -274,3 +281,55 @@ def test_the_queue_orders_have_plain_names() -> None:
     labels = {o["name"]: o["label"] for o in QUEUE_ORDER_LABELS}
     assert set(labels) == {"oldest_first", "newest_first"}  # what the core accepts
     assert not any("fifo" in label.lower() or "lifo" in label.lower() for label in labels.values())
+
+
+def test_summaries_are_offered_with_claude_gemini_and_a_compatible_server(
+    qt_app: QGuiApplication,
+) -> None:
+    core, settings = started()
+    names = [p["name"] for p in cast(list[dict[str, str]], settings.summaryProviders)]
+    assert names == ["none", "anthropic", "gemini", "openai_compatible"]
+    assert cast(dict[str, str], settings.defaultModels)["anthropic"] == "claude-opus-5-5"
+    core.shutdown()
+
+
+def test_a_key_is_saved_and_removed_and_only_whether_it_exists_is_known(
+    qt_app: QGuiApplication,
+) -> None:
+    core, settings = started()
+    wait_until(lambda: "anthropic" in cast(dict[str, bool], settings.summaryStatus))
+    assert cast(dict[str, bool], settings.summaryStatus)["anthropic"] is False
+    settings.saveKey("anthropic", "sk-ant-secret")
+    wait_until(lambda: cast(dict[str, bool], settings.summaryStatus)["anthropic"] is True)
+    assert "sk-ant-secret" not in str(settings.summaryStatus)
+    settings.clearKey("anthropic")
+    wait_until(lambda: cast(dict[str, bool], settings.summaryStatus)["anthropic"] is False)
+    core.shutdown()
+
+
+def test_switching_the_provider_forgets_the_model_of_the_old_one(qt_app: QGuiApplication) -> None:
+    core, settings = started()
+    wait_until(lambda: "microphone" in values(settings))
+    settings.choose("summary_model", "claude-sonnet-5-5")
+    wait_until(lambda: values(settings).get("summary_model") == "claude-sonnet-5-5")
+    settings.chooseSummaryProvider("gemini")
+    wait_until(lambda: values(settings).get("summary_provider") == "gemini")
+    assert values(settings)["summary_model"] == ""
+    core.shutdown()
+
+
+@pytest.mark.parametrize(
+    ("provider", "words"),
+    [
+        ("anthropic", ["Claude", "not the audio", "university"]),
+        ("gemini", ["Gemini", "free tier", "improve its products"]),
+        ("openai_compatible", ["your OpenAI-compatible provider", "nothing leaves it"]),
+    ],
+)
+def test_the_notice_names_where_the_text_goes(
+    qt_app: QGuiApplication, provider: str, words: list[str]
+) -> None:
+    core = CoreClient([sys.executable, "-c", SCRIPT])
+    text = SettingsController(core).consentText(provider)
+    assert all(word in text for word in words)
+    assert "not affiliated" in text
