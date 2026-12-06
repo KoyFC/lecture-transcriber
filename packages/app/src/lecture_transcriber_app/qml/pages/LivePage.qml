@@ -75,12 +75,14 @@ Page {
 
             Item { Layout.fillHeight: true }
             AppText {
-                Layout.alignment: Qt.AlignHCenter
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
                 role: "heading"
                 text: "Not recording"
             }
             AppText {
-                Layout.alignment: Qt.AlignHCenter
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
                 role: "caption"
                 color: Theme.textSecondary
                 text: "Press Record below to see the live text here."
