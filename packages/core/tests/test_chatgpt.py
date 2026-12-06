@@ -224,3 +224,18 @@ def test_signing_out_says_when_openai_did_not_confirm(setup: Setup) -> None:
     setup.fake.revoke_status = 500
     assert setup.chatgpt.sign_out() is False
     assert setup.secrets() == {}  # it is signed out here all the same
+
+
+def test_a_sign_in_waiting_for_a_closed_browser_can_be_cancelled(setup: Setup) -> None:
+    opened = threading.Event()
+
+    def closed_browser(url: str) -> None:  # the window never comes back
+        opened.set()
+
+    threading.Thread(
+        target=lambda: (opened.wait(5), setup.chatgpt.cancel_sign_in()), daemon=True
+    ).start()
+    with pytest.raises(SummaryError, match="cancelled"):
+        setup.chatgpt.sign_in(closed_browser)
+    assert setup.secrets() == {}
+    setup.sign_in()  # the next sign-in is not affected by the cancel

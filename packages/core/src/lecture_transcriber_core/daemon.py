@@ -350,6 +350,9 @@ class Daemon:
     def _cmd_chatgpt_sign_in(self) -> dict[str, str | None]:
         return {"email": self._chatgpt.sign_in(lambda url: webbrowser.open(url))}
 
+    def _cmd_chatgpt_cancel_sign_in(self) -> None:
+        self._chatgpt.cancel_sign_in()
+
     def _cmd_chatgpt_sign_out(self) -> dict[str, bool]:
         """Forget the sign-in; ``revoked`` tells whether OpenAI confirmed it."""
         return {"revoked": self._chatgpt.sign_out()}

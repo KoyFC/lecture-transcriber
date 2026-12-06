@@ -68,6 +68,7 @@ class SettingsController(QObject):
         self._chatgpt_email = ""  # empty: not signed in to ChatGPT
         self._chatgpt_models: list[dict[str, str]] = []
         self._signing_in = False
+        self._cancelling = False  # the user gave up the sign-in: no error to show
         core.eventReceived.connect(self._on_event)
 
     @Property(list, notify=changed)  # type: ignore[arg-type]
@@ -202,9 +203,15 @@ class SettingsController(QObject):
         self.changed.emit()
         self._core.call("chatgpt.sign_in", {}, self._on_signed_in)
 
+    @Slot()
+    def cancelSignIn(self) -> None:
+        self._cancelling = True
+        self._core.call("chatgpt.cancel_sign_in", {}, lambda reply: None)
+
     def _on_signed_in(self, reply: dict[str, Any]) -> None:
         self._signing_in = False
-        self._message = "" if reply["ok"] else reply["error"]
+        self._message = "" if reply["ok"] or self._cancelling else reply["error"]
+        self._cancelling = False
         if reply["ok"]:
             self._chatgpt_email = reply["result"]["email"]
             self._core.call("chatgpt.models", {}, self._on_chatgpt_models)

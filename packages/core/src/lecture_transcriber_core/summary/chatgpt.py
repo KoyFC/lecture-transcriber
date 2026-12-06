@@ -32,6 +32,7 @@ FIRST_CLIENT_ID = "dynamic_agent_client"  # only to register; the issued id is t
 AGENT_NAME = "Lecture Transcriber"
 REFRESH_SECRET = "chatgpt.refresh_token"
 SIGN_IN_TIMEOUT_S = 180
+SIGN_IN_CANCELLED = "The ChatGPT sign-in was cancelled"
 RENEW_BEFORE_S = 60
 SIGN_IN_AGAIN = "Your ChatGPT sign-in is no longer valid. Sign in again in Settings > AI summaries"
 DEAD_REFRESH_TOKEN = {
@@ -201,6 +202,7 @@ class ChatGpt:
         self._store = store
         self._lock = threading.Lock()  # a rotating refresh token must not be used twice
         self._access: tuple[str, float] | None = None  # the token and when it expires
+        self._cancelled = threading.Event()  # set to give up a sign-in that waits for the browser
 
     def email(self) -> str | None:
         """Return the account signed in, or ``None``."""
@@ -211,6 +213,7 @@ class ChatGpt:
     def sign_in(self, open_browser: Callable[[str], object]) -> str:
         """Sign in through the browser and return the account's email."""
         with self._lock:
+            self._cancelled.clear()
             account = _read_account()
             client_id = account.get("client_id", FIRST_CLIENT_ID)
             host_id = account.get("host_id") or uuid.uuid4().hex
@@ -241,14 +244,19 @@ class ChatGpt:
             _write_account({"client_id": issued, "host_id": host_id})
             return self._finish(issued, host_id, params["code"], verifier, redirect_uri, nonce)
 
-    @staticmethod
-    def _wait(server: _Loopback) -> dict[str, str]:
+    def cancel_sign_in(self) -> None:
+        """Stop a sign-in that is waiting for the browser (it may have been closed)."""
+        self._cancelled.set()
+
+    def _wait(self, server: _Loopback) -> dict[str, str]:
         deadline = time.monotonic() + SIGN_IN_TIMEOUT_S
         while server.params is None:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise SummaryError("The ChatGPT sign-in was not finished in time")
-            server.timeout = remaining
+            if self._cancelled.is_set():
+                raise SummaryError(SIGN_IN_CANCELLED)
+            server.timeout = min(remaining, 0.25)
             server.handle_request()
         return server.params
 
@@ -257,7 +265,7 @@ class ChatGpt:
         if params.get("state") != state:
             raise SummaryError("The ChatGPT sign-in did not match this request; try again")
         if "error" in params:
-            raise SummaryError("The ChatGPT sign-in was cancelled")
+            raise SummaryError(SIGN_IN_CANCELLED)
         if client_id != FIRST_CLIENT_ID:
             if params.get("client_id", client_id) != client_id:
                 raise SummaryError("OpenAI answered for another app registration")

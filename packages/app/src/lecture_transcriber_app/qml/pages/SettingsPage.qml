@@ -227,6 +227,12 @@ Page {
                             text: "Waiting for the browser..."
                         }
                         AppButton {
+                            objectName: "chatgptCancel"
+                            visible: settings.signingIn
+                            text: "Cancel"
+                            onClicked: settings.cancelSignIn()
+                        }
+                        AppButton {
                             objectName: "chatgptSignIn"
                             kind: "primary"
                             visible: settings.chatgptEmail === ""

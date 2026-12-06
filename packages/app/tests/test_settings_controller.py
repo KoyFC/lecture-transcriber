@@ -376,3 +376,15 @@ def test_an_unconfirmed_sign_out_says_so(qt_app: QGuiApplication) -> None:
     settings.signOutChatGpt()
     wait_until(lambda: "did not confirm" in str(settings.message))
     core.shutdown()
+
+
+def test_a_cancelled_sign_in_shows_no_error(qt_app: QGuiApplication) -> None:
+    core, settings = started()
+    wait_until(lambda: "anthropic" in cast(dict[str, bool], settings.summaryStatus))
+    settings.cancelSignIn()  # the daemon then answers the pending sign-in with an error
+    settings._on_signed_in(  # pyright: ignore[reportPrivateUsage]
+        {"ok": False, "error": "The ChatGPT sign-in was cancelled"}
+    )
+    assert settings.signingIn is False
+    assert settings.message == ""
+    core.shutdown()
