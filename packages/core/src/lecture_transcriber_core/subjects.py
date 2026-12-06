@@ -9,6 +9,7 @@ from typing import Any
 
 from lecture_transcriber_core.files import write_json_atomically
 from lecture_transcriber_core.paths import subjects_path
+from lecture_transcriber_core.settings import MAX_VOCABULARY_CHARS
 
 DEFAULT_COLOR = "#1C7ED6"
 _COLOR = re.compile(r"#[0-9A-Fa-f]{6}")
@@ -17,11 +18,15 @@ _FORMAT_VERSION = 1
 
 @dataclass(slots=True)
 class Subject:
-    """``color`` is ``#RRGGBB``, or ``None`` for a subject without a color."""
+    """``color`` is ``#RRGGBB``, or ``None`` for a subject without a color.
+
+    ``vocabulary`` holds terms its lectures use, such as technical words in another language.
+    """
 
     id: str
     name: str
     color: str | None = DEFAULT_COLOR
+    vocabulary: str = ""
 
 
 class SubjectStore:
@@ -54,8 +59,8 @@ class SubjectStore:
         return subject
 
     def update(self, subject_id: str, changes: dict[str, Any]) -> Subject:
-        """Change ``name`` and/or ``color``; raises ``ValueError`` for anything else."""
-        unknown = set(changes) - {"name", "color"}
+        """Change ``name``, ``color`` and/or ``vocabulary``; ``ValueError`` for anything else."""
+        unknown = set(changes) - {"name", "color", "vocabulary"}
         if unknown:
             raise ValueError(f"unknown subject fields: {', '.join(sorted(unknown))}")
         subject = self.get(subject_id)
@@ -63,6 +68,10 @@ class SubjectStore:
             subject.name = self._valid_name(changes["name"], subject_id)
         if "color" in changes:
             subject.color = self._valid_color(changes["color"])
+        if "vocabulary" in changes:
+            if len(changes["vocabulary"]) > MAX_VOCABULARY_CHARS:
+                raise ValueError(f"vocabulary must have at most {MAX_VOCABULARY_CHARS} characters")
+            subject.vocabulary = changes["vocabulary"]
         self._save([s if s.id != subject_id else subject for s in self.subjects()])
         return subject
 

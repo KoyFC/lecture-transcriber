@@ -56,6 +56,15 @@ def test_a_color_must_be_rrggbb(store: SubjectStore, color: str) -> None:
         store.create("Maths", color)
 
 
+def test_a_subject_keeps_its_vocabulary_within_the_limit(store: SubjectStore) -> None:
+    subject = store.create("AI")
+    assert subject.vocabulary == ""
+    store.update(subject.id, {"vocabulary": "overfitting, dataset"})
+    assert store.get(subject.id).vocabulary == "overfitting, dataset"
+    with pytest.raises(ValueError, match="at most 300 characters"):
+        store.update(subject.id, {"vocabulary": "x" * 301})
+
+
 def test_unknown_fields_and_ids_are_rejected(store: SubjectStore) -> None:
     subject = store.create("Maths")
     with pytest.raises(ValueError, match="unknown subject fields"):

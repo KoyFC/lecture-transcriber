@@ -79,7 +79,7 @@ Page {
                     id: row
                     required property var modelData
                     width: ListView.view.width
-                    height: content.implicitHeight + 2 * Theme.spaceMd
+                    height: column.implicitHeight + 2 * Theme.spaceMd
                     radius: Theme.radiusMd
                     color: Theme.bgApp
                     border.color: Theme.borderDefault
@@ -139,44 +139,59 @@ Page {
                         }
                     }
 
-                    RowLayout {
-                        id: content
+                    ColumnLayout {
+                        id: column
                         anchors.fill: parent
                         anchors.leftMargin: Theme.spaceLg
                         anchors.rightMargin: Theme.spaceLg
-                        spacing: Theme.spaceSm
+                        spacing: 0
 
-                        AbstractButton {
-                            id: colorButton
-                            padding: Theme.spaceXs
-                            onClicked: colorPopup.open()
-                            contentItem: SubjectDot {
-                                subjectColor: row.modelData.color
-                                size: 12
+                        RowLayout {
+                            id: content
+                            Layout.fillWidth: true
+                            spacing: Theme.spaceSm
+
+                            AbstractButton {
+                                id: colorButton
+                                padding: Theme.spaceXs
+                                onClicked: colorPopup.open()
+                                contentItem: SubjectDot {
+                                    subjectColor: row.modelData.color
+                                    size: 12
+                                }
+                            }
+                            AppTextField {
+                                id: nameField
+                                Layout.fillWidth: true
+                                text: row.modelData.name
+                                onEditingFinished: if (text !== row.modelData.name) subjects.rename(row.modelData.id, text)
+                                background: Rectangle {
+                                    radius: Theme.radiusMd
+                                    color: "transparent"
+                                    border.width: 1
+                                    border.color: nameField.activeFocus ? Theme.accent
+                                        : nameField.hovered ? Theme.borderStrong : "transparent"
+                                }
+                            }
+                            AppButton {
+                                kind: "ghost"
+                                text: "Delete"
+                                icon.source: Theme.icon("trash")
+                                onClicked: {
+                                    confirmDelete.subjectId = row.modelData.id
+                                    confirmDelete.subjectName = row.modelData.name
+                                    confirmDelete.open()
+                                }
                             }
                         }
                         AppTextField {
-                            id: nameField
+                            objectName: "vocabulary"
                             Layout.fillWidth: true
-                            text: row.modelData.name
-                            onEditingFinished: if (text !== row.modelData.name) subjects.rename(row.modelData.id, text)
-                            background: Rectangle {
-                                radius: Theme.radiusMd
-                                color: "transparent"
-                                border.width: 1
-                                border.color: nameField.activeFocus ? Theme.accent
-                                    : nameField.hovered ? Theme.borderStrong : "transparent"
-                            }
-                        }
-                        AppButton {
-                            kind: "ghost"
-                            text: "Delete"
-                            icon.source: Theme.icon("trash")
-                            onClicked: {
-                                confirmDelete.subjectId = row.modelData.id
-                                confirmDelete.subjectName = row.modelData.name
-                                confirmDelete.open()
-                            }
+                            Layout.leftMargin: Theme.spaceLg
+                            placeholderText: "Vocabulary: terms of this subject, separated by commas"
+                            maximumLength: 300
+                            text: row.modelData.vocabulary
+                            onEditingFinished: if (text !== row.modelData.vocabulary) subjects.setVocabulary(row.modelData.id, text)
                         }
                     }
                 }

@@ -30,7 +30,7 @@ from lecture_transcriber_core.models import VAD_MODEL, ModelStore
 from lecture_transcriber_core.paths import index_path
 from lecture_transcriber_core.recorder import LiveRecording, final_pass, open_microphone
 from lecture_transcriber_core.recordings import Recording, RecordingStore
-from lecture_transcriber_core.settings import Settings
+from lecture_transcriber_core.settings import Settings, merge_vocabulary
 from lecture_transcriber_core.subjects import DEFAULT_COLOR, SubjectStore
 from lecture_transcriber_core.transcription.streaming import StreamingRecognizer
 from lecture_transcriber_core.transcription_queue import Job, State, TranscriptionQueue
@@ -373,13 +373,18 @@ class Daemon:
         language = self._settings.language
         return partial(StreamingRecognizer, folder, "auto" if language == "es+en" else language)
 
+    def _vocabulary_of(self, subject: str | None) -> str:
+        """The terms of ``subject`` followed by the general ones."""
+        own = self._subjects.get(subject).vocabulary if subject is not None else ""
+        return merge_vocabulary(own, self._settings.vocabulary)
+
     def _new_recording(
         self, title: str, source: str, launch: EngineLaunch, subject: str | None
     ) -> Recording:
         recording = self._recordings.create(title, source)
         meta = recording.meta
         meta.subject = subject
-        meta.language, meta.vocabulary = self._settings.language, self._settings.vocabulary
+        meta.language, meta.vocabulary = self._settings.language, self._vocabulary_of(subject)
         meta.model, meta.device = self._settings.model or "", launch.description
         recording.save_meta()
         self._index.update(recording)
@@ -404,7 +409,7 @@ class Daemon:
             self._settings.language,
             self._emit,
             self._streaming_recognizer(),
-            self._settings.vocabulary,
+            recording.meta.vocabulary,
         )
         live.start()
         self._live, self._live_recording = live, recording

@@ -19,7 +19,7 @@ class SubjectsController(QObject):
 
     @Property(list, notify=changed)  # type: ignore[arg-type]
     def items(self) -> list[dict[str, str]]:
-        """The subjects as ``id``, ``name`` and ``color`` (empty for no color)."""
+        """The subjects as ``id``, ``name``, ``color`` (empty for no color) and ``vocabulary``."""
         return self._items
 
     @Property(str, notify=changed)  # type: ignore[arg-type]
@@ -42,6 +42,10 @@ class SubjectsController(QObject):
     def setColor(self, subject_id: str, color: str) -> None:
         """Use ``color`` (``#RRGGBB``), or no color if it is empty."""
         self._send("subjects.update", {"id": subject_id, "color": color or None})
+
+    @Slot(str, str)
+    def setVocabulary(self, subject_id: str, vocabulary: str) -> None:
+        self._send("subjects.update", {"id": subject_id, "vocabulary": vocabulary})
 
     @Slot(str)
     def remove(self, subject_id: str) -> None:

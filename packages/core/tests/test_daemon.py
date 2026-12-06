@@ -246,6 +246,28 @@ def test_a_mixed_language_and_the_vocabulary_belong_to_the_recording(
     assert FakeRecognizer.created == [(tmp_path / "models" / "stream", "auto")]
 
 
+def test_the_vocabulary_of_the_subject_comes_before_the_general_one(
+    streaming_harness: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("lecture_transcriber_core.daemon.StreamingRecognizer", FakeRecognizer)
+    streaming_harness.call(
+        "settings.set", model="small", live_model="stream", vocabulary="dataset, GPU", device="cpu"
+    )
+    subject = streaming_harness.call("subjects.create", name="AI")["result"]["id"]
+    streaming_harness.call("subjects.update", id=subject, vocabulary="overfitting, dataset")
+
+    with_subject = streaming_harness.call("record.start", subject=subject)["result"]["id"]
+    streaming_harness.call("record.stop")
+    without = streaming_harness.call("record.start")["result"]["id"]
+    streaming_harness.call("record.stop")
+
+    def vocabulary(id: str) -> str:
+        return streaming_harness.call("recording.get", id=id)["result"]["meta"]["vocabulary"]
+
+    assert vocabulary(with_subject) == "overfitting, dataset, GPU"
+    assert vocabulary(without) == "dataset, GPU"
+
+
 def test_a_streaming_live_model_that_is_not_installed_falls_back_to_whisper(
     streaming_harness: Harness, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -402,7 +424,7 @@ def test_subjects_are_created_renamed_and_deleted(harness: Harness) -> None:
     assert created["color"] == DEFAULT_COLOR
     harness.call("subjects.update", id=created["id"], name="Chemistry", color=None)
     assert harness.call("subjects.list")["result"] == [
-        {"id": created["id"], "name": "Chemistry", "color": None}
+        {"id": created["id"], "name": "Chemistry", "color": None, "vocabulary": ""}
     ]
     assert harness.call("subjects.create", name="chemistry")["ok"] is False
     assert harness.call("subjects.delete", id=created["id"])["ok"] is True

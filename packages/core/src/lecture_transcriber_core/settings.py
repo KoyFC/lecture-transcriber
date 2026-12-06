@@ -13,6 +13,18 @@ QUEUE_ORDERS = ("oldest_first", "newest_first")
 MAX_VOCABULARY_CHARS = 300  # it shares Whisper's prompt with the text so far
 
 
+def merge_vocabulary(*lists: str) -> str:
+    """Join comma-separated term lists, without repeats, keeping what fits the prompt."""
+    merged: list[str] = []
+    for term in (t.strip() for text in lists for t in text.split(",")):
+        if not term or term.casefold() in {m.casefold() for m in merged}:
+            continue
+        if len(", ".join([*merged, term])) > MAX_VOCABULARY_CHARS:
+            break
+        merged.append(term)
+    return ", ".join(merged)
+
+
 @dataclass(slots=True)
 class Settings:
     microphone: str | None = None  # None: the system default

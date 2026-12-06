@@ -93,7 +93,7 @@ Page {
                 }
                 SettingRow {
                     label: "Vocabulary"
-                    description: "Words the transcript should keep as written, such as technical terms in another language, separated by commas"
+                    description: "Words the transcript should keep as written, such as technical terms in another language, separated by commas. Each subject can add its own"
                     AppTextField {
                         objectName: "vocabulary"
                         width: 320
