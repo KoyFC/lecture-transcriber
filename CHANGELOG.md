@@ -30,6 +30,7 @@ All notable changes to Lecture Transcriber are written here, newest version firs
 - The Queue block of the sidebar has an icon, and each drop-down of the settings is as wide as the option chosen, with its text at the right. A drop-down's list is as wide as its longest option, such as a microphone's full name.
 - The daemon answers `models.remove`, which deletes a downloaded model (its OpenVINO encoder or its folder included) unless a setting uses it or it is the voice activity model, and `models.list` tells which setting uses each model (`in_use`: `model`, `live_model` or empty).
 - A Models page in the sidebar: every model with its size, whether it is downloaded and which setting uses it, with Download and Delete (after a confirmation; a model in use cannot be deleted) and how many models are installed and the room they take.
+- The Models page chooses the models: each downloaded model has "Use as model" (not for the streaming one) and "Use as live model", and says whether it is in use as the model, the live model or both.
 - A Live page in the sidebar that shows the recording in progress large: its input level and the text heard so far. The sidebar item has a red dot while recording, and the recorder bar leaves out the level and the last words on that page (the rest, Record and Stop included, stays).
 - Settings > Appearance > Touchpad scroll speed (Slow, Normal, Fast, Very fast): how many times as far as the fingers move the lists scroll. It is saved as `scroll_speed` in `settings.json` and the daemon's `settings.set` accepts it. Setting `LECTURE_TRANSCRIBER_DEBUG_WHEEL` prints every wheel and touchpad event, to tune it.
 - Right-clicking empty space on Home, Recordings or Queue offers "Open recordings folder"; Home has an "Open folder" button and the transcript has "Show in folder", which shows the folder of that recording.
@@ -37,6 +38,8 @@ All notable changes to Lecture Transcriber are written here, newest version firs
 - Home lists the latest 5 transcriptions that finished under the queue ("Recent transcriptions"), with the same click and right-click menu as in the Queue page, and "All recordings" leads to the Recordings page. Home scrolls when it does not fit.
 
 ### Changed
+- Home says "Loading recordings…" with a progress bar until the recordings have arrived, instead of "Record your first lecture".
+- The live text of the Live page is a column in the middle of its card, not stuck to the left edge.
 - The Up, Down and Remove buttons of the queue are icons with a tooltip, and more buttons have tooltips (the list and grid views, Open folder, Back, Show in folder and Export). Recordings, folders, the queue block and the sidebar entries show a hand cursor when the pointer is over them, and a long title shows whole in a tooltip. The Model and Live model drop-downs show the size of each model.
 - Enter confirms a dialog, as Esc cancels it.
 - The extra engines (OpenVINO) moved from Settings to the Models page.

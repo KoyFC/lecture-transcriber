@@ -73,9 +73,9 @@ def wait_until(condition: Callable[[], bool]) -> None:
 
 
 class Window:
-    def __init__(self) -> None:
+    def __init__(self, script: str = SCRIPT) -> None:
         QQuickStyle.setStyle("Basic")
-        self.core = CoreClient([sys.executable, "-c", SCRIPT])
+        self.core = CoreClient([sys.executable, "-c", script])
         self.objects = context_objects(self.core)
         self.engine = QQmlApplicationEngine()
         for name, value in self.objects.items():
@@ -100,6 +100,15 @@ class Window:
         self.core.call("calls", {}, lambda reply: answer.extend(reply["result"]))
         wait_until(lambda: bool(answer))
         return [str(call[0]) for call in answer]
+
+
+def test_home_says_it_is_loading_until_the_recordings_arrive(qt_app: QGuiApplication) -> None:
+    page = Window(
+        SCRIPT.replace("elif r['cmd'] == 'recordings.list':", "elif r['cmd'] == 'never':")
+    )
+    wait_until(lambda: len(page.visible("homeLoading")) == 1)
+    assert page.visible("historyRow") == []
+    page.core.shutdown()
 
 
 def test_home_lists_the_latest_five_transcriptions_and_opens_one(qt_app: QGuiApplication) -> None:

@@ -64,6 +64,7 @@ Page {
                         role: "caption"
                         color: Theme.textSecondary
                         text: recorder.recording ? "Recording in progress"
+                            : !latest.loaded ? "Loading your recordings…"
                             : latest.latest.id === "" ? "Record your first lecture and it will show up here."
                             : "Ready when your next lecture starts."
                     }
@@ -74,6 +75,22 @@ Page {
                     tip: "Show the folder with all the recordings"
                     icon.source: Theme.icon("folder")
                     onClicked: actions.openRecordingsFolder()
+                }
+            }
+
+            ColumnLayout {
+                objectName: "homeLoading"
+                Layout.fillWidth: true
+                visible: !latest.loaded
+                spacing: Theme.spaceSm
+
+                AppText {
+                    color: Theme.textSecondary
+                    text: "Loading recordings…"
+                }
+                AppProgressBar {
+                    Layout.fillWidth: true
+                    indeterminate: true
                 }
             }
 

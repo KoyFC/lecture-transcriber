@@ -22,19 +22,23 @@ from lecture_transcriber_app.main import MAIN_QML
 SCRIPT = """
 import sys, json
 installed = {'tiny': True, 'base': True, 'small': False}
+values = {'model': 'tiny', 'live_model': None}
 calls = []
 def send(message):
     print(json.dumps(message), flush=True)
 for line in sys.stdin:
     r = json.loads(line)
     result = None
+    if r['cmd'] == 'settings.set':
+        calls.append([r['cmd'], r['args']])
+        values.update(r['args'])
     if r['cmd'] in ('models.remove', 'install'):
         calls.append([r['cmd'], r['args']])
         installed[r['args'].get('name') or r['args']['model']] = r['cmd'] == 'install'
     if r['cmd'] == 'calls':
         result = calls
-    if r['cmd'] == 'settings.get':
-        result = {'model': 'tiny'}
+    if r['cmd'] in ('settings.get', 'settings.set'):
+        result = values
     if r['cmd'] == 'models.list':
         result = [{'name': n, 'size': 1024 * 1024 * 50, 'installed': i,
                    'in_use': 'model' if n == 'tiny' else ''} for n, i in installed.items()]
@@ -132,6 +136,22 @@ def test_every_model_is_listed_and_the_one_in_use_cannot_be_deleted(
     wait_until(lambda: len(page.named("modelRow")) == 3)
     assert len(page.visible("delete")) == 1  # only "base": "tiny" is in use, "small" is missing
     assert len(page.visible("download")) == 1  # only "small"
+    page.core.shutdown()
+
+
+def test_an_installed_model_is_chosen_from_the_page(qt_app: QGuiApplication) -> None:
+    page = Window()
+    wait_until(lambda: len(page.visible("useLiveModel")) == 2)  # tiny and base, not small
+    assert len(page.visible("useModel")) == 1  # base: tiny is the model already
+
+    page.click(page.visible("useModel")[0])
+    wait_until(
+        lambda: len(page.visible("useModel")) == 1 and len(page.visible("useLiveModel")) == 2
+    )
+    assert ["settings.set", {"model": "base"}] in page.calls()
+    page.click(max(page.visible("useLiveModel"), key=lambda b: b.mapToScene(b.position()).y()))
+    wait_until(lambda: len(page.visible("useLiveModel")) == 1)
+    assert any(call[0] == "settings.set" and "live_model" in call[1] for call in page.calls())  # type: ignore[index, operator]
     page.core.shutdown()
 
 

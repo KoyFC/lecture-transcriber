@@ -8,7 +8,6 @@ from PySide6.QtCore import Property, QObject, Signal, Slot
 from lecture_transcriber_app.core_client import CoreClient
 
 _MEGABYTE = 1024 * 1024
-_IN_USE_LABELS = {"model": "Model", "live_model": "Live model"}
 LANGUAGES = ["auto", "en", "es", "es+en", "fr", "de", "it", "pt"]
 SCROLL_SPEED_LABELS = [
     {"name": "slow", "label": "Slow"},
@@ -60,12 +59,22 @@ class SettingsController(QObject):
     @Property(list, notify=changed)  # type: ignore[arg-type]
     def catalog(self) -> list[dict[str, Any]]:
         """Every model for the Models page, the installed ones first, each in catalog order."""
+        chosen = self._values.get("model"), self._values.get("live_model")
         rows = [
             {
                 "name": m["name"],
                 "kind": m.get("kind", "whisper"),
                 "installed": m["installed"],
-                "inUse": _IN_USE_LABELS.get(m.get("in_use", ""), ""),
+                "isModel": m["name"] == chosen[0],
+                "isLiveModel": m["name"] == chosen[1],
+                "inUse": " and ".join(
+                    label
+                    for label, used in (
+                        ("Model", m["name"] == chosen[0]),
+                        ("Live model", m["name"] == chosen[1]),
+                    )
+                    if used
+                ),
                 "sizeLabel": m["sizeLabel"],
             }
             for m in self._models

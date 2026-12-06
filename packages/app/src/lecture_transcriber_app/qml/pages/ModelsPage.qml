@@ -127,7 +127,22 @@ Page {
                                 visible: modelRow.modelData.inUse !== ""
                                 role: "captionStrong"
                                 color: Theme.accent
-                                text: "In use: " + modelRow.modelData.inUse
+                                text: "In use as " + modelRow.modelData.inUse.toLowerCase()
+                            }
+                            AppButton {
+                                objectName: "useModel"
+                                visible: modelRow.modelData.installed && modelRow.modelData.kind !== "streaming"
+                                    && !modelRow.modelData.isModel
+                                text: "Use as model"
+                                tip: "Write the final transcripts with this model"
+                                onClicked: settings.chooseModel(modelRow.modelData.name)
+                            }
+                            AppButton {
+                                objectName: "useLiveModel"
+                                visible: modelRow.modelData.installed && !modelRow.modelData.isLiveModel
+                                text: "Use as live model"
+                                tip: "Show the text while recording with this model"
+                                onClicked: settings.chooseLiveModel(modelRow.modelData.name)
                             }
                             AppButton {
                                 objectName: "download"

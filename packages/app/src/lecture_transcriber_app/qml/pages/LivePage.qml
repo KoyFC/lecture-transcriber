@@ -44,10 +44,15 @@ Page {
             Layout.fillHeight: true
             visible: recorder.recording
 
+            // A column of text in the middle of the card, not stuck to its left edge.
             LiveTranscript {
                 objectName: "liveTranscript"
-                anchors.fill: parent
-                anchors.margins: Theme.spaceXl
+                width: Math.min(parent.width - 2 * Theme.space2xl, 800)
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                anchors.topMargin: Theme.spaceXl
+                anchors.bottomMargin: Theme.spaceXl
                 fontSize: Theme.fontTitle
                 text: recorder.liveText
             }
