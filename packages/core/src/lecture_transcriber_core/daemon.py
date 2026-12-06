@@ -166,10 +166,25 @@ class Daemon:
                 "kind": s.kind,
                 "size": self._models.size_of(s),
                 "installed": self._models.is_installed(s),
+                "in_use": self._use_of(s.name),
             }
             for s in self._models.specs()
             if s.name != VAD_MODEL
         ]
+
+    def _use_of(self, name: str) -> str:
+        """The setting that uses the model: ``model`` or ``live_model``; empty if none."""
+        if name == self._settings.model:
+            return "model"
+        return "live_model" if name == self._settings.live_model else ""
+
+    def _cmd_models_remove(self, name: str) -> None:
+        """Delete a downloaded model; not one the settings use, nor the voice activity model."""
+        if name == VAD_MODEL:
+            raise ValueError("the voice activity model is always needed")
+        if self._use_of(name):
+            raise ValueError(f"{name} is in use: choose another model in Settings first")
+        self._models.remove(name)
 
     def _progress(self, item: str) -> Callable[[int, int], None]:
         return lambda done, total: self._emit(

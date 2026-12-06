@@ -28,6 +28,7 @@ All notable changes to Lecture Transcriber are written here, newest version firs
 - The right-click menu of a recording also works on the latest recording of Home.
 - A history under the queue on the Queue page: the latest 20 transcriptions that finished, which open on a click, have the same right-click menu as in Recordings and lead to the Recordings page with "All recordings". An empty queue no longer hides it: it says "Nothing to transcribe" above it.
 - The Queue block of the sidebar has an icon, and each drop-down of the settings is as wide as the option chosen, with its text at the right. A drop-down's list is as wide as its longest option, such as a microphone's full name.
+- The daemon answers `models.remove`, which deletes a downloaded model (its OpenVINO encoder or its folder included) unless a setting uses it or it is the voice activity model, and `models.list` tells which setting uses each model (`in_use`: `model`, `live_model` or empty).
 
 ### Changed
 - Stopping a recording asks for its name and whether to transcribe it now. "Add to queue" queues it; "Keep for later" (or Esc) leaves it in "To transcribe" until it is added from the Queue page, from the context menu or by clicking it. The daemon's `record.stop` replies with the `id` and `title` and leaves the recording `pending`; a recording cut short by closing the app is still transcribed on the next start.
