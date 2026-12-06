@@ -29,6 +29,11 @@ for line in sys.stdin:
     if r['cmd'] == 'install':
         send({'event': 'progress', 'stage': 'install', 'item': 'small', 'done': 1, 'total': 4})
         installed['small'] = True
+    if r['cmd'] == 'models.remove':
+        if r['args']['name'] == values['model']:
+            send({'id': r['id'], 'ok': False, 'error': 'tiny is in use'})
+            continue
+        installed[r['args']['name']] = False
     if r['cmd'] == 'engines.install':
         openvino['installed'] = True
     if r['cmd'] == 'engines.remove':
@@ -42,7 +47,10 @@ for line in sys.stdin:
     if r['cmd'] == 'devices.microphones':
         result = [{'name': 'USB mic', 'default': False}]
     if r['cmd'] == 'models.list':
-        result = [{'name': n, 'size': 1, 'installed': i} for n, i in installed.items()]
+        sizes = {'tiny': 77 * 1024 * 1024, 'small': 1536 * 1024 * 1024}
+        use = lambda n: 'model' if n == values['model'] else ''
+        result = [{'name': n, 'size': sizes[n], 'installed': i, 'in_use': use(n)}
+                  for n, i in installed.items()]
         result.append({'name': 'stream', 'kind': 'streaming', 'size': 1, 'installed': False})
     send({'id': r['id'], 'ok': True, 'result': result})
 """
@@ -106,6 +114,57 @@ def test_a_streaming_model_is_offered_for_the_live_text_only(qt_app: QGuiApplica
     assert [m["name"] for m in models(settings)] == ["tiny", "small"]
     live_models = cast(list[dict[str, Any]], settings.liveModels)
     assert live_models[-1]["label"] == "stream (download)"
+    core.shutdown()
+
+
+def catalog(settings: SettingsController) -> list[dict[str, Any]]:
+    return cast(list[dict[str, Any]], settings.catalog)
+
+
+def test_the_catalog_lists_the_installed_models_first_with_their_use(
+    qt_app: QGuiApplication,
+) -> None:
+    core, settings = started()
+    wait_until(lambda: len(models(settings)) == 2)
+    settings.choose("model", "tiny")
+    wait_until(lambda: values(settings).get("model") == "tiny")
+    settings.load()
+    wait_until(lambda: catalog(settings)[0]["inUse"] == "Model")
+    assert [(m["name"], m["installed"], m["sizeLabel"]) for m in catalog(settings)] == [
+        ("tiny", True, "77 MB"),
+        ("small", False, "1.5 GB"),
+        ("stream", False, "0 MB"),
+    ]
+    assert str(settings.installedSummary) == "1 model installed · 77 MB"
+    core.shutdown()
+
+
+def test_installing_from_the_manager_does_not_choose_the_model(qt_app: QGuiApplication) -> None:
+    core, settings = started()
+    wait_until(lambda: len(models(settings)) == 2)
+    settings.installModel("small")
+    assert str(settings.installingFor) == "manager"
+    wait_until(lambda: str(settings.installing) == "" and len(catalog(settings)) == 3)
+    wait_until(lambda: all(m["installed"] for m in catalog(settings)[:2]))
+    assert "model" not in values(settings) or values(settings)["model"] is None
+    assert str(settings.installedSummary) == "2 models installed · 1.6 GB"
+    core.shutdown()
+
+
+def test_removing_a_model_updates_the_list_and_a_refusal_is_shown(
+    qt_app: QGuiApplication,
+) -> None:
+    core, settings = started()
+    wait_until(lambda: len(models(settings)) == 2)
+    settings.choose("model", "tiny")
+    wait_until(lambda: values(settings).get("model") == "tiny")
+    settings.removeModel("tiny")
+    wait_until(lambda: str(settings.message) == "tiny is in use")
+    settings.installModel("small")
+    wait_until(lambda: str(settings.installing) == "" and catalog(settings)[1]["installed"])
+    settings.removeModel("small")
+    wait_until(lambda: not catalog(settings)[1]["installed"])
+    assert str(settings.message) == ""
     core.shutdown()
 
 

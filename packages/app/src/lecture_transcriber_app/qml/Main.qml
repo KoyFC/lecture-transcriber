@@ -53,7 +53,7 @@ ApplicationWindow {
 
     function show(name) {
         section = name
-        const pages = { home: homePage, recordings: recordingsPage, queue: queuePage, subjects: subjectsPage, settings: settingsPage }
+        const pages = { home: homePage, recordings: recordingsPage, queue: queuePage, subjects: subjectsPage, models: modelsPage, settings: settingsPage }
         stack.replace(null, pages[name], {}, StackView.Immediate)
     }
 
@@ -91,6 +91,12 @@ ApplicationWindow {
     Component {
         id: subjectsPage
         SubjectsPage {}
+    }
+    Component {
+        id: modelsPage
+        ModelsPage {
+            onSettingsRequested: window.show("settings")
+        }
     }
     Component {
         id: settingsPage
@@ -162,6 +168,13 @@ ApplicationWindow {
                         text: "Subjects"
                         current: window.section === "subjects"
                         onClicked: window.show("subjects")
+                    }
+                    NavItem {
+                        Layout.fillWidth: true
+                        glyph: "box"
+                        text: "Models"
+                        current: window.section === "models"
+                        onClicked: window.show("models")
                     }
                     NavItem {
                         Layout.fillWidth: true

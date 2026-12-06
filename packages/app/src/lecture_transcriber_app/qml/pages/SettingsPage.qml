@@ -105,7 +105,7 @@ Page {
                 }
                 SettingRow {
                     label: "Model"
-                    description: "Larger models are more accurate but slower"
+                    description: "Larger models are more accurate but slower. Downloaded models are managed in Models"
                     RowLayout {
                         Select {
                             visible: settings.installingFor !== "model"
@@ -185,38 +185,6 @@ Page {
                         model: settings.devices
                         currentIndex: Math.max(0, model.indexOf(settings.values.device))
                         onActivated: index => settings.choose("device", model[index])
-                    }
-                }
-            }
-
-            Section {
-                heading: "Extra engines"
-                visible: settings.engines.length > 0
-
-                Repeater {
-                    model: settings.engines
-
-                    SettingRow {
-                        required property var modelData
-                        label: modelData.label
-
-                        RowLayout {
-                            readonly property bool downloading: settings.installingFor === "engine"
-                                && settings.installing === modelData.variant
-
-                            AppButton {
-                                visible: !parent.downloading
-                                enabled: settings.installing === ""
-                                kind: modelData.installed ? "danger" : "secondary"
-                                text: modelData.installed ? "Remove" : "Download"
-                                onClicked: modelData.installed
-                                    ? settings.removeEngine(modelData.variant)
-                                    : settings.installEngine(modelData.variant)
-                            }
-                            DownloadProgress {
-                                visible: parent.downloading
-                            }
-                        }
                     }
                 }
             }

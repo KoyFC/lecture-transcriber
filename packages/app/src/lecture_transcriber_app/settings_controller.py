@@ -7,11 +7,20 @@ from PySide6.QtCore import Property, QObject, Signal, Slot
 from lecture_transcriber_app.core_client import CoreClient
 
 _MEGABYTE = 1024 * 1024
+_IN_USE_LABELS = {"model": "Model", "live_model": "Live model"}
 LANGUAGES = ["auto", "en", "es", "es+en", "fr", "de", "it", "pt"]
 QUEUE_ORDER_LABELS = [
     {"name": "oldest_first", "label": "Oldest first"},
     {"name": "newest_first", "label": "Newest first"},
 ]
+
+
+def size_label(size: int) -> str:
+    """A size as a person reads it: ``466 MB``, or ``1.5 GB`` from a gigabyte on."""
+    megabytes = size / _MEGABYTE
+    if megabytes >= 1024:
+        return f"{megabytes / 1024:.1f} GB"
+    return f"{round(megabytes)} MB"
 
 
 class SettingsController(QObject):
@@ -40,6 +49,31 @@ class SettingsController(QObject):
     def models(self) -> list[dict[str, Any]]:
         """The models that can transcribe the final text (streaming ones only give live text)."""
         return [m for m in self._models if m.get("kind") != "streaming"]
+
+    @Property(list, notify=changed)  # type: ignore[arg-type]
+    def catalog(self) -> list[dict[str, Any]]:
+        """Every model for the Models page, the installed ones first, each in catalog order."""
+        rows = [
+            {
+                "name": m["name"],
+                "kind": m.get("kind", "whisper"),
+                "installed": m["installed"],
+                "inUse": _IN_USE_LABELS.get(m.get("in_use", ""), ""),
+                "sizeLabel": m["sizeLabel"],
+            }
+            for m in self._models
+        ]
+        return sorted(rows, key=lambda row: not row["installed"])
+
+    @Property(str, notify=changed)  # type: ignore[arg-type]
+    def installedSummary(self) -> str:
+        """How many models are installed and how much room they take, for the Models page."""
+        installed = [m for m in self._models if m["installed"]]
+        if not installed:
+            return "No models installed"
+        noun = "model" if len(installed) == 1 else "models"
+        total = size_label(sum(m["size"] for m in installed))
+        return f"{len(installed)} {noun} installed · {total}"
 
     @Property(list, notify=changed)  # type: ignore[arg-type]
     def liveModels(self) -> list[dict[str, Any]]:
@@ -167,6 +201,27 @@ class SettingsController(QObject):
         )
 
     @Slot(str)
+    def installModel(self, name: str) -> None:
+        """Download ``name`` from the Models page, without choosing it in any setting."""
+        self._start_download(name, "manager")
+        self._core.call("install", {"model": name}, self._on_downloaded)
+
+    @Slot(str)
+    def removeModel(self, name: str) -> None:
+        self._core.call("models.remove", {"name": name}, self._on_removed)
+
+    def _on_downloaded(self, reply: dict[str, Any]) -> None:
+        self._installing = self._installing_for = ""
+        self._message = "" if reply["ok"] else reply["error"]
+        self.load()
+        self.changed.emit()
+
+    def _on_removed(self, reply: dict[str, Any]) -> None:
+        self._message = "" if reply["ok"] else reply["error"]
+        self.load()
+        self.changed.emit()
+
+    @Slot(str)
     def installEngine(self, variant: str) -> None:
         self._start_download(variant, "engine")
         self._core.call("engines.install", {"variant": variant}, self._on_engine_changed)
@@ -209,7 +264,11 @@ class SettingsController(QObject):
     def _on_models(self, reply: dict[str, Any]) -> None:
         if reply["ok"]:
             self._models = [
-                {**m, "label": m["name"] + ("" if m["installed"] else " (download)")}
+                {
+                    **m,
+                    "label": m["name"] + ("" if m["installed"] else " (download)"),
+                    "sizeLabel": size_label(m["size"]),
+                }
                 for m in reply["result"]
             ]
             self.changed.emit()
