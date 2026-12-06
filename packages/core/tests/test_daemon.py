@@ -10,10 +10,12 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, ClassVar
 
+import httpx
 import numpy as np
 import pytest
 
 from fake_keyring import BrokenKeyring, FakeKeyring
+from fake_openai import serve_openai
 from lecture_transcriber_core.audio import SAMPLE_RATE
 from lecture_transcriber_core.audio.capture import FileSource
 from lecture_transcriber_core.daemon import Daemon
@@ -915,3 +917,58 @@ def test_without_a_system_keyring_saving_a_key_explains_why(
         assert harness.call("summary.status")["ok"] is True
     finally:
         harness.daemon.shutdown()
+
+
+def test_a_summary_with_chatgpt_uses_the_signed_in_account(
+    harness: Harness, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    recording_id = _transcribed(harness, tmp_path)
+    harness.call("settings.set", summary_provider="chatgpt", summary_model="gpt-a")
+    harness.call("settings.set", summary_consent=["chatgpt"])
+    asked: list[tuple[str, str]] = []
+
+    def fake(model: str, transcript: str) -> str:
+        asked.append((model, transcript[:1]))
+        return "# From ChatGPT"
+
+    monkeypatch.setattr(harness.daemon._chatgpt, "summarize", fake)  # pyright: ignore[reportPrivateUsage]
+    reply = harness.call("summary.generate", id=recording_id)
+    assert reply["result"] == {"summary": "# From ChatGPT"}
+    assert asked == [("gpt-a", "[")]
+
+
+def test_signing_in_and_out_of_chatgpt_through_the_daemon(
+    harness: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def browser(url: str) -> None:
+        threading.Thread(
+            target=lambda: httpx.get(url, follow_redirects=True, timeout=10), daemon=True
+        ).start()
+
+    monkeypatch.setattr("lecture_transcriber_core.daemon.webbrowser.open", browser)
+    with serve_openai() as fake:
+        monkeypatch.setattr("lecture_transcriber_core.summary.chatgpt.ISSUER", fake.base)
+        monkeypatch.setattr("lecture_transcriber_core.summary.chatgpt.RESOURCE", fake.base + "/v1")
+        assert harness.call("chatgpt.account")["result"] == {"email": None}
+        assert harness.call("summary.status")["result"]["chatgpt"] is False
+
+        assert harness.call("chatgpt.sign_in")["result"] == {"email": "student@example.com"}
+        assert harness.call("chatgpt.account")["result"] == {"email": "student@example.com"}
+        assert harness.call("summary.status")["result"]["chatgpt"] is True
+        assert [m["name"] for m in harness.call("chatgpt.models")["result"]] == ["gpt-a", "gpt-b"]
+
+        assert harness.call("chatgpt.sign_out")["result"] == {"revoked": True}
+        assert harness.call("summary.status")["result"]["chatgpt"] is False
+
+
+def test_a_sign_in_that_fails_says_why(harness: Harness, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        "lecture_transcriber_core.daemon.webbrowser.open",
+        lambda url: threading.Thread(
+            target=lambda: httpx.get(url, follow_redirects=True, timeout=10), daemon=True
+        ).start(),
+    )
+    with serve_openai() as fake:
+        fake.callback_error = "access_denied"
+        monkeypatch.setattr("lecture_transcriber_core.summary.chatgpt.ISSUER", fake.base)
+        assert "cancelled" in harness.call("chatgpt.sign_in")["error"]

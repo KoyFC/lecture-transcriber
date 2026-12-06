@@ -11,6 +11,7 @@ dependencies = [
     "keyring>=25",
     "numpy>=2",
     "platformdirs>=4",
+    "pyjwt[crypto]>=2.9",
     "sherpa-onnx>=2.0.3",
     "sounddevice>=0.5",
 ]

@@ -11,6 +11,7 @@ import argparse
 import json
 import sys
 import threading
+import webbrowser
 from collections.abc import Callable, Sequence
 from dataclasses import asdict
 from functools import partial
@@ -33,6 +34,7 @@ from lecture_transcriber_core.recordings import Recording, RecordingStore
 from lecture_transcriber_core.secrets_store import SecretStore, SecretStoreUnavailable
 from lecture_transcriber_core.settings import Settings, merge_vocabulary
 from lecture_transcriber_core.subjects import DEFAULT_COLOR, SubjectStore
+from lecture_transcriber_core.summary.chatgpt import ChatGpt
 from lecture_transcriber_core.summary.prompt import transcript_text
 from lecture_transcriber_core.summary.providers import SummaryError, summarize
 from lecture_transcriber_core.transcription.streaming import StreamingRecognizer
@@ -46,6 +48,9 @@ _SLOW_COMMANDS = {
     "engines.install",
     "record.stop",  # waits for the chunk being transcribed
     "summary.generate",  # the provider takes a while to answer
+    "chatgpt.sign_in",  # waits for the user in the browser
+    "chatgpt.sign_out",
+    "chatgpt.models",
 }  # answered from a thread so that other requests are not held up
 
 
@@ -85,6 +90,7 @@ class Daemon:
         self._open_source = open_source
         self._engine_store = engine_store or EngineStore.default()
         self._secrets = secrets or SecretStore()
+        self._chatgpt = ChatGpt(self._secrets)
         self._summarizing: set[str] = set()  # recordings being summarized
         self._summarizing_lock = threading.Lock()
         self._settings = Settings.load()
@@ -330,9 +336,26 @@ class Daemon:
         """Tell which providers have a key; the keys themselves never leave the daemon."""
         try:
             keys = {p: self._secrets.get(name) is not None for p, name in _KEY_NAMES.items()}
+            chatgpt = self._chatgpt.email() is not None
         except SecretStoreUnavailable:
-            keys = dict.fromkeys(_KEY_NAMES, False)
-        return {**keys, "chatgpt": False}
+            keys, chatgpt = dict.fromkeys(_KEY_NAMES, False), False
+        return {**keys, "chatgpt": chatgpt}
+
+    def _cmd_chatgpt_account(self) -> dict[str, str | None]:
+        try:
+            return {"email": self._chatgpt.email()}
+        except SecretStoreUnavailable:
+            return {"email": None}
+
+    def _cmd_chatgpt_sign_in(self) -> dict[str, str | None]:
+        return {"email": self._chatgpt.sign_in(lambda url: webbrowser.open(url))}
+
+    def _cmd_chatgpt_sign_out(self) -> dict[str, bool]:
+        """Forget the sign-in; ``revoked`` tells whether OpenAI confirmed it."""
+        return {"revoked": self._chatgpt.sign_out()}
+
+    def _cmd_chatgpt_models(self) -> list[dict[str, str]]:
+        return self._chatgpt.models()
 
     def _cmd_summary_set_key(self, provider: str, key: str) -> None:
         name = self._key_name(provider)
@@ -362,14 +385,17 @@ class Daemon:
             self._summarizing.add(id)
         self._emit({"event": "summary", "id": id, "status": "generating"})
         try:
-            secret = self._secrets.get(_KEY_NAMES[provider]) if provider in _KEY_NAMES else None
-            text = summarize(
-                provider,
-                self._settings.summary_model,
-                self._settings.summary_base_url,
-                secret,
-                transcript_text(segments),
-            )
+            prompt = transcript_text(segments)
+            if provider == "chatgpt":
+                text = self._chatgpt.summarize(self._settings.summary_model, prompt)
+            else:
+                text = summarize(
+                    provider,
+                    self._settings.summary_model,
+                    self._settings.summary_base_url,
+                    self._secrets.get(_KEY_NAMES[provider]),
+                    prompt,
+                )
             recording.write_summary(text)
         except (SummaryError, SecretStoreUnavailable) as exc:
             self._emit({"event": "summary", "id": id, "status": "failed", "error": f"{exc}"})

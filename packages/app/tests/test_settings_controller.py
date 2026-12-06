@@ -20,6 +20,7 @@ values = {'microphone': None, 'language': 'auto', 'model': None, 'device': 'auto
 installed = {'tiny': True, 'small': False}
 openvino = {'installed': False}
 keys = {'anthropic': False, 'gemini': False, 'openai_compatible': False}
+chatgpt = {'email': None}
 def send(message):
     print(json.dumps(message), flush=True)
 for line in sys.stdin:
@@ -46,7 +47,17 @@ for line in sys.stdin:
     if r['cmd'] == 'summary.clear_key':
         keys[r['args']['provider']] = False
     if r['cmd'] == 'summary.status':
-        result = {**keys, 'chatgpt': False}
+        result = {**keys, 'chatgpt': chatgpt['email'] is not None}
+    if r['cmd'] == 'chatgpt.account':
+        result = {'email': chatgpt['email']}
+    if r['cmd'] == 'chatgpt.sign_in':
+        chatgpt['email'] = 'student@example.com'
+        result = {'email': chatgpt['email']}
+    if r['cmd'] == 'chatgpt.sign_out':
+        chatgpt['email'] = None
+        result = {'revoked': values.get('revoked', True)}
+    if r['cmd'] == 'chatgpt.models':
+        result = [{'name': 'gpt-a', 'label': 'GPT A'}]
     if r['cmd'] == 'devices.gpus':
         result = [{'name': 'Intel Arc', 'intel': True, 'integrated': True}]
     if r['cmd'] in ('settings.get', 'settings.set'):
@@ -283,12 +294,12 @@ def test_the_queue_orders_have_plain_names() -> None:
     assert not any("fifo" in label.lower() or "lifo" in label.lower() for label in labels.values())
 
 
-def test_summaries_are_offered_with_claude_gemini_and_a_compatible_server(
+def test_summaries_are_offered_with_chatgpt_claude_gemini_and_a_compatible_server(
     qt_app: QGuiApplication,
 ) -> None:
     core, settings = started()
     names = [p["name"] for p in cast(list[dict[str, str]], settings.summaryProviders)]
-    assert names == ["none", "anthropic", "gemini", "openai_compatible"]
+    assert names == ["none", "chatgpt", "anthropic", "gemini", "openai_compatible"]
     assert cast(dict[str, str], settings.defaultModels)["anthropic"] == "claude-opus-5-5"
     core.shutdown()
 
@@ -333,3 +344,35 @@ def test_the_notice_names_where_the_text_goes(
     text = SettingsController(core).consentText(provider)
     assert all(word in text for word in words)
     assert "not affiliated" in text
+
+
+def test_signing_in_to_chatgpt_shows_the_account_and_its_models(qt_app: QGuiApplication) -> None:
+    core, settings = started()
+    wait_until(lambda: "anthropic" in cast(dict[str, bool], settings.summaryStatus))
+    assert settings.chatgptEmail == ""
+    settings.signInChatGpt()
+    assert settings.signingIn is True
+    wait_until(lambda: settings.chatgptEmail == "student@example.com")
+    assert settings.signingIn is False
+    wait_until(lambda: len(cast(list[dict[str, str]], settings.chatgptModels)) == 2)
+    labels = [m["label"] for m in cast(list[dict[str, str]], settings.chatgptModels)]
+    assert labels == ["First available", "GPT A"]
+    assert cast(dict[str, bool], settings.summaryStatus)["chatgpt"] is True
+
+    settings.signOutChatGpt()
+    wait_until(lambda: settings.chatgptEmail == "")
+    assert [m["name"] for m in cast(list[dict[str, str]], settings.chatgptModels)] == [""]
+    assert settings.message == ""
+    core.shutdown()
+
+
+def test_an_unconfirmed_sign_out_says_so(qt_app: QGuiApplication) -> None:
+    core, settings = started()
+    wait_until(lambda: "microphone" in values(settings))
+    settings.choose("revoked", False)  # the fake core answers sign_out with this
+    wait_until(lambda: values(settings).get("revoked") is False)
+    settings.signInChatGpt()
+    wait_until(lambda: settings.chatgptEmail != "")
+    settings.signOutChatGpt()
+    wait_until(lambda: "did not confirm" in str(settings.message))
+    core.shutdown()

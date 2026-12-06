@@ -13,8 +13,8 @@ Transcription runs on your machine; AI summaries are optional (see the [legal no
 - `packages/app`: the QML interface (PySide6). It runs `core` as a separate process.
 
 - Optional AI summaries: the transcript's text (never the audio) is sent to a provider you choose
-  (Claude or Gemini with your own API key, or any OpenAI-compatible server, including local ones
-  such as Ollama).
+  (ChatGPT with your plan, Claude or Gemini with your own API key, or any OpenAI-compatible
+  server, including local ones such as Ollama).
 
 More in [docs/architecture.md](docs/architecture.md).
 
@@ -64,9 +64,11 @@ Variables); any other value skips Windows. The CI checks still run on Windows.
   provider you chose, and that provider's terms of use and privacy policy apply to it. Check that
   your university's rules allow sharing lectures with that service. A server that runs on your own
   computer (such as Ollama) sends nothing out.
-- **Providers.** On Gemini's free tier, Google may use what you send to improve its products.
+- **Providers.** Signing in with ChatGPT uses your ChatGPT plan, so summaries count against its
+  limits. On Gemini's free tier, Google may use what you send to improve its products.
   Claude works only with an API key from the Claude Console, because Anthropic does not allow other
-  apps to use Claude subscriptions. API keys are kept in your system's keyring, never in a file.
+  apps to use Claude subscriptions. API keys and the ChatGPT sign-in are kept in your system's
+  keyring, never in a file.
 - **No affiliation.** Lecture Transcriber is not affiliated with or endorsed by OpenAI, Anthropic or
   Google. Summaries are written by an AI, can contain mistakes, and should not replace the lecture.
 

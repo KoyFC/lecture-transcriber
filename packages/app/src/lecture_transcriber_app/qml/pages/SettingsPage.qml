@@ -212,7 +212,51 @@ Page {
                     }
                 }
                 SettingRow {
-                    visible: page.summaryProvider !== "none"
+                    visible: page.summaryProvider === "chatgpt"
+                    label: "ChatGPT account"
+                    description: "Uses your ChatGPT plan (Plus, Pro...): summaries count against its limits. Your password is never shared with this app"
+                    RowLayout {
+                        AppText {
+                            objectName: "chatgptEmail"
+                            visible: settings.chatgptEmail !== ""
+                            text: "Signed in as " + settings.chatgptEmail
+                        }
+                        AppText {
+                            visible: settings.signingIn
+                            color: Theme.textTertiary
+                            text: "Waiting for the browser..."
+                        }
+                        AppButton {
+                            objectName: "chatgptSignIn"
+                            kind: "primary"
+                            visible: settings.chatgptEmail === ""
+                            enabled: !settings.signingIn
+                            text: "Continue with ChatGPT"
+                            onClicked: settings.signInChatGpt()
+                        }
+                        AppButton {
+                            objectName: "chatgptSignOut"
+                            visible: settings.chatgptEmail !== ""
+                            text: "Sign out"
+                            onClicked: settings.signOutChatGpt()
+                        }
+                    }
+                }
+                SettingRow {
+                    visible: page.summaryProvider === "chatgpt" && settings.chatgptEmail !== ""
+                    label: "Model"
+                    description: "The models your ChatGPT account can use"
+                    Select {
+                        objectName: "chatgptModel"
+                        model: settings.chatgptModels
+                        textRole: "label"
+                        valueRole: "name"
+                        currentIndex: Math.max(0, indexOfValue(settings.values.summary_model || ""))
+                        onActivated: index => settings.choose("summary_model", model[index].name)
+                    }
+                }
+                SettingRow {
+                    visible: page.summaryProvider !== "none" && page.summaryProvider !== "chatgpt"
                     label: "Model"
                     description: "Leave it empty to use the default one" + (page.summaryProvider === "openai_compatible" ? " (this provider has none: type the model's name)" : "")
                     AppTextField {

@@ -55,6 +55,8 @@ for line in sys.stdin:
             reply = {'id': r['id'], 'ok': False, 'error': 'Choose an AI provider in Settings'}
     elif cmd == 'summary.status':
         reply['result'] = {}
+    elif cmd == 'chatgpt.account':
+        reply['result'] = {'email': None}
     elif cmd == 'setup.status':
         reply['result'] = {'engine_installed': True, 'model_installed': True}
     elif cmd == 'queue.list':
@@ -241,4 +243,11 @@ def test_the_settings_ask_only_for_what_the_provider_needs(qt_app: QGuiApplicati
     page.settings.chooseSummaryProvider("openai_compatible")
     wait_until(lambda: page.named("summaryBaseUrl").property("visible") is True)
     assert page.named("summaryModel").property("placeholderText") == "model name"
+
+    page.settings.chooseSummaryProvider("chatgpt")  # signs in instead of asking for a key
+    wait_until(lambda: page.named("chatgptSignIn").property("visible") is True)
+    assert page.named("chatgptSignIn").property("text") == "Continue with ChatGPT"
+    assert page.named("apiKey").property("visible") is False
+    assert page.named("summaryModel").property("visible") is False
+    assert page.named("chatgptSignOut").property("visible") is False
     page.core.shutdown()

@@ -22,16 +22,19 @@ QUEUE_ORDER_LABELS = [
 ]
 SUMMARY_PROVIDERS = [
     {"name": "none", "label": "Off"},
+    {"name": "chatgpt", "label": "ChatGPT (your plan)"},
     {"name": "anthropic", "label": "Claude (API key)"},
     {"name": "gemini", "label": "Gemini (API key)"},
     {"name": "openai_compatible", "label": "OpenAI-compatible (OpenAI, Ollama, LM Studio...)"},
 ]
 PROVIDER_NAMES = {
+    "chatgpt": "ChatGPT",
     "anthropic": "Claude",
     "gemini": "Gemini",
     "openai_compatible": "your OpenAI-compatible provider",
 }
 CONSENT_EXTRAS = {
+    "chatgpt": " It counts against your ChatGPT plan's limits.",
     "gemini": " On Gemini's free tier, Google may use what you send to improve its products.",
     "openai_compatible": " If the server runs on this computer, nothing leaves it.",
 }
@@ -62,6 +65,9 @@ class SettingsController(QObject):
         self._progress = -1.0  # of the file being downloaded; -1 until the core reports it
         self._message = ""
         self._summary_status: dict[str, bool] = {}  # which providers have a key saved
+        self._chatgpt_email = ""  # empty: not signed in to ChatGPT
+        self._chatgpt_models: list[dict[str, str]] = []
+        self._signing_in = False
         core.eventReceived.connect(self._on_event)
 
     @Property(list, notify=changed)  # type: ignore[arg-type]
@@ -174,6 +180,65 @@ class SettingsController(QObject):
     def summaryStatus(self) -> dict[str, bool]:
         """Which providers have an API key saved; the keys themselves stay in the core."""
         return self._summary_status
+
+    @Property(str, notify=changed)  # type: ignore[arg-type]
+    def chatgptEmail(self) -> str:
+        """The ChatGPT account signed in; empty if none."""
+        return self._chatgpt_email
+
+    @Property(list, notify=changed)  # type: ignore[arg-type]
+    def chatgptModels(self) -> list[dict[str, str]]:
+        """The models of the ChatGPT account, after the choice of the first one available."""
+        return [{"name": "", "label": "First available"}, *self._chatgpt_models]
+
+    @Property(bool, notify=changed)  # type: ignore[arg-type]
+    def signingIn(self) -> bool:
+        """Whether a ChatGPT sign-in is waiting for the browser."""
+        return self._signing_in
+
+    @Slot()
+    def signInChatGpt(self) -> None:
+        self._signing_in, self._message = True, ""
+        self.changed.emit()
+        self._core.call("chatgpt.sign_in", {}, self._on_signed_in)
+
+    def _on_signed_in(self, reply: dict[str, Any]) -> None:
+        self._signing_in = False
+        self._message = "" if reply["ok"] else reply["error"]
+        if reply["ok"]:
+            self._chatgpt_email = reply["result"]["email"]
+            self._core.call("chatgpt.models", {}, self._on_chatgpt_models)
+        self._core.call("summary.status", {}, self._on_summary_status)
+        self._core.call("chatgpt.account", {}, self._on_chatgpt_account)
+        self.changed.emit()
+
+    @Slot()
+    def signOutChatGpt(self) -> None:
+        self._core.call("chatgpt.sign_out", {}, self._on_signed_out)
+
+    def _on_signed_out(self, reply: dict[str, Any]) -> None:
+        self._chatgpt_email, self._chatgpt_models = "", []
+        self._message = ""
+        if not reply["ok"]:
+            self._message = reply["error"]
+        elif not reply["result"]["revoked"]:
+            self._message = (
+                "Signed out here, but OpenAI did not confirm it. "
+                "You can also disconnect the app in ChatGPT's settings."
+            )
+        self._core.call("summary.status", {}, self._on_summary_status)
+        self.changed.emit()
+
+    def _on_chatgpt_account(self, reply: dict[str, Any]) -> None:
+        if reply["ok"] and reply["result"]["email"]:
+            self._chatgpt_email = reply["result"]["email"]
+            self._core.call("chatgpt.models", {}, self._on_chatgpt_models)
+            self.changed.emit()
+
+    def _on_chatgpt_models(self, reply: dict[str, Any]) -> None:
+        if reply["ok"]:
+            self._chatgpt_models = reply["result"]
+            self.changed.emit()
 
     @Slot(str, result=str)
     def providerName(self, provider: str) -> str:

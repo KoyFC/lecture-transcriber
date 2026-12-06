@@ -37,7 +37,9 @@ while recording (level meter, live transcript) lives in `qml/recording/`, and on
 ## AI summaries
 `summary/` in `core` turns a transcript into Markdown: `prompt.py` holds the instructions and
 formats the transcript, `providers.py` has one function per provider (Claude through the Anthropic
-SDK, Gemini and OpenAI-compatible servers through `httpx`). The daemon runs it from
+SDK, Gemini and OpenAI-compatible servers through `httpx`) and `chatgpt.py` signs in with the
+user's ChatGPT account (OpenAI's "Sign in with ChatGPT" for open-source apps) and keeps the refresh
+token in the keyring. The daemon runs it from
 `summary.generate` after checking that the user accepted that provider, and writes the result next to
 the transcript as `summary.md`. API keys live in the system keyring (`secrets_store.py`), never in
 `settings.json`, and never reach the window: the daemon only says whether a key exists. Nothing is
