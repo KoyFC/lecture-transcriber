@@ -9,6 +9,7 @@ import "../theme"
 Rectangle {
     id: bar
     property string subjectId: ""  // the subject the next recording gets
+    property bool showLive: true  // the level and the last words; the Live page shows them itself
 
     implicitHeight: row.implicitHeight + 2 * Theme.spaceMd
     color: Theme.bgSidebar
@@ -26,32 +27,11 @@ Rectangle {
         anchors.rightMargin: Theme.space2xl
         spacing: Theme.spaceLg
 
-        RowLayout {
+        RecordingStatus {
             visible: recorder.recording
-            spacing: Theme.spaceSm
-
-            Rectangle {
-                Layout.preferredWidth: 10
-                Layout.preferredHeight: 10
-                radius: 5
-                color: Theme.record
-                SequentialAnimation on opacity {
-                    loops: Animation.Infinite
-                    running: recorder.recording && !recorder.stopping
-                    NumberAnimation { to: 0.3; duration: 600 }
-                    NumberAnimation { to: 1; duration: 600 }
-                }
-            }
-            AppText {
-                role: "bodyStrong"
-                text: recorder.stopping ? "Saving…" : "Recording"
-            }
-            RecordingClock {
-                color: Theme.textSecondary
-            }
         }
         LevelMeter {
-            visible: recorder.recording
+            visible: recorder.recording && bar.showLive
             Layout.preferredWidth: 160
             Layout.preferredHeight: 24
             level: recorder.level
@@ -60,7 +40,7 @@ Rectangle {
         AbstractButton {
             id: heard
             objectName: "liveText"
-            visible: recorder.recording
+            visible: recorder.recording && bar.showLive
             Layout.fillWidth: true
             implicitHeight: Theme.controlHeight
             onClicked: livePopup.opened ? livePopup.close() : livePopup.open()
@@ -73,7 +53,7 @@ Rectangle {
             }
         }
         Item {
-            visible: !recorder.recording
+            visible: !recorder.recording || !bar.showLive
             Layout.fillWidth: true
         }
 

@@ -7,6 +7,7 @@ import "../theme"
 Flickable {
     id: view
     property alias text: label.text
+    property int fontSize: Theme.fontHeading
 
     clip: true
     contentWidth: width
@@ -21,7 +22,7 @@ Flickable {
         id: label
         width: view.width
         wrapMode: Text.Wrap
-        font.pixelSize: Theme.fontHeading
+        font.pixelSize: view.fontSize
     }
     AppText {
         visible: label.text === ""

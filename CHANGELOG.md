@@ -30,6 +30,7 @@ All notable changes to Lecture Transcriber are written here, newest version firs
 - The Queue block of the sidebar has an icon, and each drop-down of the settings is as wide as the option chosen, with its text at the right. A drop-down's list is as wide as its longest option, such as a microphone's full name.
 - The daemon answers `models.remove`, which deletes a downloaded model (its OpenVINO encoder or its folder included) unless a setting uses it or it is the voice activity model, and `models.list` tells which setting uses each model (`in_use`: `model`, `live_model` or empty).
 - A Models page in the sidebar: every model with its size, whether it is downloaded and which setting uses it, with Download and Delete (after a confirmation; a model in use cannot be deleted) and how many models are installed and the room they take.
+- A Live page in the sidebar that shows the recording in progress large: its input level and the text heard so far. The sidebar item has a red dot while recording, and the recorder bar leaves out the level and the last words on that page (the rest, Record and Stop included, stays).
 
 ### Changed
 - The extra engines (OpenVINO) moved from Settings to the Models page.

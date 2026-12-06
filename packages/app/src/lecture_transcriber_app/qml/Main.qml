@@ -53,7 +53,7 @@ ApplicationWindow {
 
     function show(name) {
         section = name
-        const pages = { home: homePage, recordings: recordingsPage, queue: queuePage, subjects: subjectsPage, models: modelsPage, settings: settingsPage }
+        const pages = { home: homePage, live: livePage, recordings: recordingsPage, queue: queuePage, subjects: subjectsPage, models: modelsPage, settings: settingsPage }
         stack.replace(null, pages[name], {}, StackView.Immediate)
     }
 
@@ -68,6 +68,10 @@ ApplicationWindow {
             onOpened: (recordingId, start) => window.openRecording(recordingId, start)
             onQueueRequested: window.show("queue")
         }
+    }
+    Component {
+        id: livePage
+        LivePage {}
     }
     Component {
         id: recordingsPage
@@ -157,6 +161,14 @@ ApplicationWindow {
                     }
                     NavItem {
                         Layout.fillWidth: true
+                        glyph: "mic"
+                        text: "Live"
+                        alert: recorder.recording
+                        current: window.section === "live"
+                        onClicked: window.show("live")
+                    }
+                    NavItem {
+                        Layout.fillWidth: true
                         glyph: "file"
                         text: "Recordings"
                         current: window.section === "recordings"
@@ -243,6 +255,7 @@ ApplicationWindow {
 
         RecorderBar {
             Layout.fillWidth: true
+            showLive: window.section !== "live"
         }
 
         Rectangle {
