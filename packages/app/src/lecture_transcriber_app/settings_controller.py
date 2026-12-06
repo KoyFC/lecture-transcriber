@@ -1,5 +1,6 @@
 """The settings page: reads and saves the settings and downloads models."""
 
+import os
 from typing import Any
 
 from PySide6.QtCore import Property, QObject, Signal, Slot
@@ -9,6 +10,12 @@ from lecture_transcriber_app.core_client import CoreClient
 _MEGABYTE = 1024 * 1024
 _IN_USE_LABELS = {"model": "Model", "live_model": "Live model"}
 LANGUAGES = ["auto", "en", "es", "es+en", "fr", "de", "it", "pt"]
+SCROLL_SPEED_LABELS = [
+    {"name": "slow", "label": "Slow"},
+    {"name": "normal", "label": "Normal"},
+    {"name": "fast", "label": "Fast"},
+    {"name": "very_fast", "label": "Very fast"},
+]
 QUEUE_ORDER_LABELS = [
     {"name": "oldest_first", "label": "Oldest first"},
     {"name": "newest_first", "label": "Newest first"},
@@ -114,6 +121,15 @@ class SettingsController(QObject):
             )
             if offered or device == chosen
         ]
+
+    @Property(list, constant=True)  # type: ignore[arg-type]
+    def scrollSpeeds(self) -> list[dict[str, str]]:
+        return SCROLL_SPEED_LABELS
+
+    @Property(bool, constant=True)  # type: ignore[arg-type]
+    def debugWheel(self) -> bool:
+        """Whether to log every wheel and touchpad event (``LECTURE_TRANSCRIBER_DEBUG_WHEEL``)."""
+        return bool(os.environ.get("LECTURE_TRANSCRIBER_DEBUG_WHEEL"))
 
     @Property(list, constant=True)  # type: ignore[arg-type]
     def queueOrders(self) -> list[dict[str, str]]:

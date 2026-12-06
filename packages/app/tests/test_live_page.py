@@ -110,7 +110,7 @@ def test_the_live_page_shows_the_text_and_the_bar_leaves_it_out(qt_app: QGuiAppl
     assert page.visible("stop") is not None  # but Stop stays in the bar
 
     page.show("home")
-    assert page.visible("liveText") is not None
-    assert page.visible("liveTranscript") is None
+    wait_until(lambda: page.visible("liveText") is not None)
+    wait_until(lambda: page.visible("liveTranscript") is None)  # the old page goes away
     page.click("stop")
     page.core.shutdown()

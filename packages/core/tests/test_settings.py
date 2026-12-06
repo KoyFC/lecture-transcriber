@@ -22,6 +22,7 @@ def test_defaults_when_nothing_was_saved() -> None:
     assert settings.appearance == "system"
     assert settings.live_model is None
     assert settings.queue_order == "oldest_first"
+    assert settings.scroll_speed == "normal"
     assert settings.vocabulary == ""
 
 
@@ -34,6 +35,7 @@ def test_settings_survive_a_restart() -> None:
             "device": "gpu",
             "appearance": "dark",
             "queue_order": "newest_first",
+            "scroll_speed": "fast",
             "vocabulary": "overfitting, dataset",
         }
     )
@@ -54,6 +56,13 @@ def test_a_bad_appearance_is_refused() -> None:
     settings = Settings()
     with pytest.raises(ValueError, match="appearance must be one of system, light, dark"):
         settings.update({"appearance": "blue"})
+    assert settings == Settings()
+
+
+def test_a_bad_scroll_speed_is_refused() -> None:
+    settings = Settings()
+    with pytest.raises(ValueError, match="scroll_speed must be one of slow, normal"):
+        settings.update({"scroll_speed": "warp"})
     assert settings == Settings()
 
 

@@ -201,6 +201,18 @@ Page {
                     }
                 }
                 SettingRow {
+                    label: "Touchpad scroll speed"
+                    description: "How far the lists move for the same movement of your fingers"
+                    Select {
+                        objectName: "scrollSpeed"
+                        model: settings.scrollSpeeds
+                        textRole: "label"
+                        valueRole: "name"
+                        currentIndex: Math.max(0, indexOfValue(settings.values.scroll_speed || "normal"))
+                        onActivated: index => settings.choose("scroll_speed", model[index].name)
+                    }
+                }
+                SettingRow {
                     label: "Show subject colors"
                     description: "Color bars and dots in the recordings list"
                     AppSwitch {

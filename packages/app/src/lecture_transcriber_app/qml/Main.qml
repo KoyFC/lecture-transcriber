@@ -43,6 +43,12 @@ ApplicationWindow {
         value: settings.values.appearance || "system"
     }
 
+    Binding {
+        target: Theme
+        property: "scrollSpeed"
+        value: settings.values.scroll_speed || "normal"
+    }
+
     // The settings are needed here, not only in the Settings page: they hold the appearance.
     Connections {
         target: core

@@ -31,6 +31,7 @@ All notable changes to Lecture Transcriber are written here, newest version firs
 - The daemon answers `models.remove`, which deletes a downloaded model (its OpenVINO encoder or its folder included) unless a setting uses it or it is the voice activity model, and `models.list` tells which setting uses each model (`in_use`: `model`, `live_model` or empty).
 - A Models page in the sidebar: every model with its size, whether it is downloaded and which setting uses it, with Download and Delete (after a confirmation; a model in use cannot be deleted) and how many models are installed and the room they take.
 - A Live page in the sidebar that shows the recording in progress large: its input level and the text heard so far. The sidebar item has a red dot while recording, and the recorder bar leaves out the level and the last words on that page (the rest, Record and Stop included, stays).
+- Settings > Appearance > Touchpad scroll speed (Slow, Normal, Fast, Very fast): how many times as far as the fingers move the lists scroll. It is saved as `scroll_speed` in `settings.json` and the daemon's `settings.set` accepts it. Setting `LECTURE_TRANSCRIBER_DEBUG_WHEEL` prints every wheel and touchpad event, to tune it.
 
 ### Changed
 - The extra engines (OpenVINO) moved from Settings to the Models page.
@@ -43,6 +44,7 @@ All notable changes to Lecture Transcriber are written here, newest version firs
 - The Package and Engine Binaries workflows skip Windows unless the repository variable `WINDOWS_BUILDS` is `true`, while Smart App Control blocks the unsigned engine (#6). Releases have no Windows installer or engines meanwhile.
 
 ### Fixed
+- A touchpad scrolled much less than the fingers moved and stopped soon after they lifted. It now follows the fingers 2.5 times as far (adjustable, see Added), a touchpad that only reports pixels glides the same distance, and the coast after lifting the fingers no longer has the Flickable's speed limit and friction.
 - Scrolling with the mouse wheel or the touchpad works like in a web browser in every list, the transcript, the settings and the drop-downs: a notch of the wheel glides 132 pixels instead of a few, a high-resolution wheel in proportion, and a touchpad follows the fingers and coasts on when they lift. Qt on Wayland reports every wheel as a touchpad, which made the app fall back to Qt's slow default scrolling.
 - The list of recordings jumped back to the top when a recording was opened and closed, or when any recording changed. It is now updated in place and keeps where it was scrolled to.
 - The Record button says "Starting…" and is disabled until the recording has started, instead of giving no feedback.

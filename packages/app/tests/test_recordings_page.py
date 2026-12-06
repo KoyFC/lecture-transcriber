@@ -21,6 +21,7 @@ from lecture_transcriber_app.main import MAIN_QML
 from lecture_transcriber_app.models import RecordingsModel
 
 STEP = 132  # pixels a notch of the wheel scrolls, as in WheelScroll.qml
+TOUCHPAD_FACTOR = 2.5  # times the fingers' movement, "Normal" in Theme.qml
 SUBJECTS = [{"id": "s1", "name": "Physics", "color": "#3b82f6"}]
 
 
@@ -48,6 +49,8 @@ SCRIPT = (
     "    r = json.loads(line)\n"
     "    args = r.get('args', {})\n"
     "    result = {} if r['cmd'].startswith('settings.') else []\n"
+    "    if r['cmd'] == 'settings.set':\n"
+    "        result = args\n"
     "    if r['cmd'] == 'subjects.list':\n"
     "        result = subjects\n"
     "    elif r['cmd'] == 'recordings.list':\n"
@@ -219,10 +222,41 @@ def test_the_touchpad_moves_the_view_with_the_fingers_and_coasts(qt_app: QGuiApp
     for _ in range(6):
         turn_wheel(page, lst, -80, -10, Qt.ScrollPhase.ScrollUpdate)
         QTest.qWait(16)
-    assert lst.property("contentY") == start + 60  # as far as the fingers moved
+    moved = 60 * TOUCHPAD_FACTOR
+    assert lst.property("contentY") == start + moved  # farther than the fingers moved
     turn_wheel(page, lst, 0, 0, Qt.ScrollPhase.ScrollEnd)
-    QTest.qWait(300)
-    assert lst.property("contentY") > start + 60  # it coasts on after the fingers lift
+    QTest.qWait(600)
+    assert lst.property("contentY") > start + moved  # it coasts on after the fingers lift
+    page.core.shutdown()
+
+
+def test_a_touchpad_that_sends_only_pixels_glides_as_far_as_the_fingers_times_the_speed(
+    qt_app: QGuiApplication,
+) -> None:
+    page = Window()
+    wait_until(lambda: page.recordings.rowCount() == 40)
+    QTest.qWait(200)
+    lst = page.named("recordingsList")
+
+    start = lst.property("contentY")
+    turn_wheel(page, lst, 0, -20)  # no phase and no angle
+    QTest.qWait(400)
+    assert lst.property("contentY") == pytest.approx(start + 20 * TOUCHPAD_FACTOR)
+    page.core.shutdown()
+
+
+def test_the_touchpad_speed_is_a_setting(qt_app: QGuiApplication) -> None:
+    page = Window()
+    wait_until(lambda: page.recordings.rowCount() == 40)
+    QTest.qWait(200)
+    lst = page.named("recordingsList")
+
+    cast(Any, page.objects["settings"]).choose("scroll_speed", "very_fast")
+    QTest.qWait(200)  # the daemon answers and the window binds the speed
+    start = lst.property("contentY")
+    turn_wheel(page, lst, 0, 0, Qt.ScrollPhase.ScrollBegin)
+    turn_wheel(page, lst, -80, -10, Qt.ScrollPhase.ScrollUpdate)
+    assert lst.property("contentY") == start + 10 * 6
     page.core.shutdown()
 
 
