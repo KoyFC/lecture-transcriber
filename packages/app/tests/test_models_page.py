@@ -104,14 +104,14 @@ class Window:
         wait_until(lambda: bool(replied))
         return answer
 
-    def button_with_text(self, text: str) -> QQuickItem:
+    def button_with_text(self, text: str) -> QQuickItem | None:
         pending = [self.window.contentItem()]
         while pending:
             item = pending.pop()
             if item.property("text") == text and item.isVisible():
                 return item
             pending += item.childItems()
-        raise AssertionError(f"no visible item with the text {text!r}")
+        return None
 
 
 def test_every_model_is_listed_and_the_one_in_use_cannot_be_deleted(
@@ -128,8 +128,11 @@ def test_deleting_asks_first_and_then_removes_the_model(qt_app: QGuiApplication)
     page = Window()
     wait_until(lambda: len(page.visible("delete")) == 1)
     page.click(page.visible("delete")[0])
-    QTest.qWait(300)  # the confirmation opens
-    page.click(page.button_with_text("Yes"))
+    wait_until(lambda: page.button_with_text("Yes") is not None)  # the confirmation opens
+    QTest.qWait(300)  # and finishes its animation
+    yes = page.button_with_text("Yes")
+    assert yes is not None
+    page.click(yes)
     wait_until(lambda: len(page.visible("delete")) == 0)
     assert ["models.remove", {"name": "base"}] in page.calls()
     page.core.shutdown()
