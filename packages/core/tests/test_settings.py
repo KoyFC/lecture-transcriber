@@ -89,3 +89,43 @@ def test_merged_vocabularies_have_no_repeats_and_fit_the_limit() -> None:
     merged = merge_vocabulary("first", long)
     assert merged.startswith("first, term0")
     assert len(merged) <= MAX_VOCABULARY_CHARS
+
+
+def test_summaries_are_off_until_a_provider_is_chosen() -> None:
+    settings = Settings.load()
+    assert settings.summary_provider == "none"
+    assert (settings.summary_model, settings.summary_base_url, settings.summary_consent) == (
+        "",
+        "",
+        [],
+    )
+
+
+def test_summary_settings_survive_a_restart() -> None:
+    settings = Settings()
+    settings.update(
+        {
+            "summary_provider": "openai_compatible",
+            "summary_model": "llama3",
+            "summary_base_url": "http://localhost:11434/v1",
+            "summary_consent": ["openai_compatible"],
+        }
+    )
+    settings.save()
+    assert Settings.load() == settings
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"summary_provider": "bing"},
+        {"summary_base_url": "localhost:11434"},
+        {"summary_consent": ["bing"]},
+        {"summary_consent": "anthropic"},
+    ],
+)
+def test_bad_summary_settings_are_refused(change: dict[str, object]) -> None:
+    settings = Settings()
+    with pytest.raises(ValueError, match="summary_"):
+        settings.update(change)
+    assert settings == Settings()

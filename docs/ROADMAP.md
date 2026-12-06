@@ -50,8 +50,11 @@ Done when a 2-hour lecture comes out as a reliable transcript, with no crashes a
 - [ ] Tag each segment with its speaker and let the user name speakers
 
 ## Phase 4 · Candidates
-No order or commitment: AI summaries, asking your notes, exam and deadline dates detected in
-lectures, system audio capture, macOS support.
+- [x] AI summaries: a Summarize button that sends the text of a transcript to ChatGPT (with the
+  user's plan), Claude, Gemini or an OpenAI-compatible server
+
+No order or commitment: asking your notes, exam and deadline dates detected in lectures, system
+audio capture, macOS support.
 
 ## Extra · More engine backends
 No specific order; any of these can be done at any time.

@@ -2,7 +2,7 @@
 
 A folder holds ``recording.json``, the audio (``audio.wav`` while recording, ``audio.opus``
 afterwards), ``live.jsonl`` (what the live transcription produced, one chunk per line) and
-``transcript.json`` (the final transcript).
+``transcript.json`` (the final transcript) and ``summary.md`` (the AI summary, if asked for).
 """
 
 import json
@@ -14,7 +14,7 @@ from typing import Any
 
 from lecture_transcriber_core.audio.wav_writer import repair_wav
 from lecture_transcriber_core.engine.client import Segment
-from lecture_transcriber_core.files import write_json_atomically
+from lecture_transcriber_core.files import write_json_atomically, write_text_atomically
 from lecture_transcriber_core.paths import recordings_dir
 
 META_FILE = "recording.json"
@@ -78,8 +78,21 @@ class Recording:
     def transcript_path(self) -> Path:
         return self.folder / "transcript.json"
 
+    @property
+    def summary_path(self) -> Path:
+        return self.folder / "summary.md"
+
     def save_meta(self) -> None:
         _save_meta(self.folder, self.meta)
+
+    def write_summary(self, text: str) -> None:
+        write_text_atomically(self.summary_path, text)
+
+    def summary(self) -> str | None:
+        """Return the AI summary, or ``None`` if none was made."""
+        if not self.summary_path.exists():
+            return None
+        return self.summary_path.read_text(encoding="utf-8")
 
     def append_live(self, start_s: float, end_s: float, segments: list[Segment]) -> None:
         """Record the result for the chunk from ``start_s`` to ``end_s`` (even if it is empty)."""

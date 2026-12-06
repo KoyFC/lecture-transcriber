@@ -1,5 +1,6 @@
 """A tiny local HTTP file server with Range support, for download tests."""
 
+import json
 import threading
 from collections.abc import Generator
 from contextlib import contextmanager
@@ -55,6 +56,41 @@ def serve_bytes(
     thread.start()
     try:
         yield f"http://127.0.0.1:{server.server_address[1]}/file"
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+@contextmanager
+def serve_json(
+    status: int = 200, reply: dict[str, object] | None = None
+) -> Generator[tuple[str, list[dict[str, object]]]]:
+    """Answer every POST with ``status`` and ``reply``; yield the base URL and the requests.
+
+    Each request is recorded as ``{"path", "headers", "body"}``.
+    """
+    requests: list[dict[str, object]] = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args: object) -> None:
+            pass
+
+        def do_POST(self) -> None:
+            length = int(self.headers.get("Content-Length", 0))
+            body = json.loads(self.rfile.read(length))
+            requests.append({"path": self.path, "headers": dict(self.headers), "body": body})
+            payload = json.dumps(reply or {}).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_address[1]}", requests
     finally:
         server.shutdown()
         server.server_close()

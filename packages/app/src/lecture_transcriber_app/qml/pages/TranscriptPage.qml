@@ -6,8 +6,47 @@ import "../theme"
 import "../controls"
 
 Page {
+    id: page
     signal back()
     title: transcript.title
+
+    readonly property string provider: settings.values.summary_provider || "none"
+    readonly property bool hasSummary: transcript.summary !== "" || transcript.summarizing
+        || transcript.summaryError !== ""
+    property int view: 0  // 0: the transcript, 1: the summary
+    property string shownId: ""
+
+    function requestSummary() {
+        if ((settings.values.summary_consent || []).indexOf(provider) < 0)
+            consentDialog.open()
+        else
+            transcript.summarize()
+    }
+
+    Connections {
+        target: transcript
+        function onRecordingIdChanged() {
+            if (transcript.recordingId === page.shownId)
+                return
+            page.shownId = transcript.recordingId
+            page.view = 0
+        }
+        function onSummaryChanged() {
+            if (transcript.summarizing)
+                page.view = 1
+        }
+    }
+
+    ConfirmDialog {
+        id: consentDialog
+        objectName: "consentDialog"
+        title: "Send this transcript to " + settings.providerName(page.provider) + "?"
+        message: settings.consentText(page.provider)
+        onConfirmed: {
+            settings.choose("summary_consent", (settings.values.summary_consent || []).concat([page.provider]))
+            transcript.summarize()
+        }
+    }
 
     FileDialog {
         id: exportDialog
@@ -78,6 +117,13 @@ Page {
                 onClicked: actions.openRecordingFolder(transcript.recordingId)
             }
             AppButton {
+                id: summarizeButton
+                objectName: "summarizeButton"
+                text: transcript.summary !== "" ? "Summarize again" : "Summarize"
+                enabled: transcript.status === "done" && !transcript.summarizing && page.provider !== "none"
+                onClicked: page.requestSummary()
+            }
+            AppButton {
                 id: exportButton
                 text: "Export"
                 tip: "Save the transcript as a file"
@@ -92,6 +138,34 @@ Page {
             SubjectBox {
                 subjectId: transcript.subject
                 onPicked: id => transcript.setSubject(id)
+            }
+        }
+
+        AppText {
+            objectName: "summaryHint"
+            Layout.fillWidth: true
+            visible: page.provider === "none" && transcript.status === "done"
+            role: "caption"
+            color: Theme.textTertiary
+            wrapMode: Text.Wrap
+            text: "To summarize this recording with AI, choose a provider in Settings > AI summaries."
+        }
+
+        RowLayout {
+            objectName: "summaryTabs"
+            visible: page.hasSummary
+            spacing: Theme.spaceSm
+
+            AppButton {
+                kind: page.view === 0 ? "secondary" : "ghost"
+                text: "Transcript"
+                onClicked: page.view = 0
+            }
+            AppButton {
+                objectName: "summaryTab"
+                kind: page.view === 1 ? "secondary" : "ghost"
+                text: "Summary"
+                onClicked: page.view = 1
             }
         }
 
@@ -117,45 +191,97 @@ Page {
             }
         }
 
-        ListView {
-            id: segments
+        StackLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            model: transcript
-            clip: true
-            spacing: Theme.spaceSm
+            currentIndex: page.hasSummary ? page.view : 0
 
-            WheelScroll { view: segments }
+            ListView {
+                id: segments
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                model: transcript
+                clip: true
+                spacing: Theme.spaceSm
 
-            Connections {
-                target: transcript
-                function onFocusRowChanged() {
-                    if (transcript.focusRow >= 0)
-                        Qt.callLater(() => segments.positionViewAtIndex(transcript.focusRow, ListView.Center))
+                WheelScroll { view: segments }
+
+                Connections {
+                    target: transcript
+                    function onFocusRowChanged() {
+                        if (transcript.focusRow >= 0)
+                            Qt.callLater(() => segments.positionViewAtIndex(transcript.focusRow, ListView.Center))
+                    }
+                }
+
+                delegate: RowLayout {
+                    width: ListView.view.width
+                    spacing: Theme.spaceLg
+
+                    AppText {
+                        Layout.alignment: Qt.AlignTop
+                        Layout.preferredWidth: 56
+                        role: "captionStrong"
+                        color: Theme.accent
+                        text: model.time
+                    }
+                    TextEdit {
+                        Layout.fillWidth: true
+                        text: model.text
+                        readOnly: true
+                        selectByMouse: true
+                        wrapMode: TextEdit.Wrap
+                        color: Theme.textPrimary
+                        selectionColor: Theme.accentSubtle
+                        selectedTextColor: Theme.textPrimary
+                        font.pixelSize: Theme.fontBody
+                    }
                 }
             }
 
-            delegate: RowLayout {
-                width: ListView.view.width
-                spacing: Theme.spaceLg
+            Flickable {
+                id: summaryScroll
+                objectName: "summaryScroll"
+                contentWidth: width
+                contentHeight: summaryColumn.implicitHeight
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: ScrollBar {}
 
-                AppText {
-                    Layout.alignment: Qt.AlignTop
-                    Layout.preferredWidth: 56
-                    role: "captionStrong"
-                    color: Theme.accent
-                    text: model.time
-                }
-                TextEdit {
-                    Layout.fillWidth: true
-                    text: model.text
-                    readOnly: true
-                    selectByMouse: true
-                    wrapMode: TextEdit.Wrap
-                    color: Theme.textPrimary
-                    selectionColor: Theme.accentSubtle
-                    selectedTextColor: Theme.textPrimary
-                    font.pixelSize: Theme.fontBody
+                WheelScroll { view: summaryScroll }
+
+                ColumnLayout {
+                    id: summaryColumn
+                    width: summaryScroll.width
+                    spacing: Theme.spaceMd
+
+                    AppText {
+                        objectName: "summarizing"
+                        visible: transcript.summarizing
+                        color: Theme.textTertiary
+                        text: "Summarizing…"
+                    }
+                    AppText {
+                        objectName: "summaryError"
+                        Layout.fillWidth: true
+                        visible: transcript.summaryError !== ""
+                        color: Theme.danger
+                        wrapMode: Text.Wrap
+                        text: transcript.summaryError
+                    }
+                    TextEdit {
+                        objectName: "summaryText"
+                        Layout.fillWidth: true
+                        text: transcript.summary
+                        textFormat: TextEdit.MarkdownText
+                        readOnly: true
+                        selectByMouse: true
+                        wrapMode: TextEdit.Wrap
+                        color: Theme.textPrimary
+                        selectionColor: Theme.accentSubtle
+                        selectedTextColor: Theme.textPrimary
+                        font.pixelSize: Theme.fontBody
+                    }
                 }
             }
         }

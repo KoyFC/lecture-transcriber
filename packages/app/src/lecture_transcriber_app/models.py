@@ -280,6 +280,7 @@ class TranscriptModel(RowsModel):
     subjectChanged = Signal()
     focusRowChanged = Signal()
     statusChanged = Signal()
+    summaryChanged = Signal()
 
     def __init__(self, core: CoreClient) -> None:
         super().__init__(["time", "text"], core)
@@ -290,6 +291,9 @@ class TranscriptModel(RowsModel):
         self._recording_id = ""
         self._subject = ""
         self._status = ""
+        self._summary = ""
+        self._summarizing = False
+        self._summary_error = ""
         core.eventReceived.connect(self._on_event)
 
     @Property(str, notify=statusChanged)  # type: ignore[arg-type]
@@ -297,8 +301,47 @@ class TranscriptModel(RowsModel):
         """The open recording's status; its text is provisional (live) until it is ``done``."""
         return self._status
 
+    @Property(str, notify=summaryChanged)  # type: ignore[arg-type]
+    def summary(self) -> str:
+        """The open recording's AI summary in Markdown; empty if it has none."""
+        return self._summary
+
+    @Property(bool, notify=summaryChanged)  # type: ignore[arg-type]
+    def summarizing(self) -> bool:
+        return self._summarizing
+
+    @Property(str, notify=summaryChanged)  # type: ignore[arg-type]
+    def summaryError(self) -> str:
+        """Why the last summary could not be made; empty if it could."""
+        return self._summary_error
+
+    @Slot()
+    def summarize(self) -> None:
+        self._core.call("summary.generate", {"id": self._recording_id}, self._on_summarized)
+
+    def _on_summarized(self, reply: dict[str, Any]) -> None:
+        if not reply["ok"]:  # also what the core refuses before it starts
+            self._summarizing = False
+            self._summary_error = reply["error"]
+            self.summaryChanged.emit()
+
+    def _on_summary_event(self, event: dict[str, Any]) -> None:
+        if event["status"] == "generating":
+            self._summarizing, self._summary_error = True, ""
+            self.summaryChanged.emit()
+        elif event["status"] == "failed":
+            self._summarizing, self._summary_error = False, event["error"]
+            self.summaryChanged.emit()
+        else:
+            self._core.call("recording.get", {"id": self._recording_id}, self._on_recording)
+
     def _on_event(self, event: dict[str, Any]) -> None:
-        if event["event"] != "status" or event["id"] != self._recording_id:
+        if event.get("id") != self._recording_id:
+            return
+        if event["event"] == "summary":
+            self._on_summary_event(event)
+            return
+        if event["event"] != "status":
             return
         if event["status"] == "done":
             self._focus_start = -1.0
@@ -350,6 +393,9 @@ class TranscriptModel(RowsModel):
         self._title, self._recording_id = meta["title"], meta["id"]
         self._subject = meta["subject"] or ""
         self._status = meta["status"]
+        self._summary = reply["result"].get("summary") or ""
+        self._summarizing, self._summary_error = False, ""
+        self.summaryChanged.emit()
         self.titleChanged.emit()
         self.recordingIdChanged.emit()
         self.subjectChanged.emit()

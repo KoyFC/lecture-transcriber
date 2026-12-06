@@ -6,6 +6,7 @@ from typing import Any
 from PySide6.QtCore import Property, QObject, Signal, Slot
 
 from lecture_transcriber_app.core_client import CoreClient
+from lecture_transcriber_core.summary.providers import DEFAULT_MODELS
 
 _MEGABYTE = 1024 * 1024
 LANGUAGES = ["auto", "en", "es", "es+en", "fr", "de", "it", "pt"]
@@ -19,6 +20,24 @@ QUEUE_ORDER_LABELS = [
     {"name": "oldest_first", "label": "Oldest first"},
     {"name": "newest_first", "label": "Newest first"},
 ]
+SUMMARY_PROVIDERS = [
+    {"name": "none", "label": "Off"},
+    {"name": "chatgpt", "label": "ChatGPT (your plan)"},
+    {"name": "anthropic", "label": "Claude (API key)"},
+    {"name": "gemini", "label": "Gemini (API key)"},
+    {"name": "openai_compatible", "label": "OpenAI-compatible (OpenAI, Ollama, LM Studio...)"},
+]
+PROVIDER_NAMES = {
+    "chatgpt": "ChatGPT",
+    "anthropic": "Claude",
+    "gemini": "Gemini",
+    "openai_compatible": "your OpenAI-compatible provider",
+}
+CONSENT_EXTRAS = {
+    "chatgpt": " It counts against your ChatGPT plan's limits.",
+    "gemini": " On Gemini's free tier, Google may use what you send to improve its products.",
+    "openai_compatible": " If the server runs on this computer, nothing leaves it.",
+}
 
 
 def size_label(size: int) -> str:
@@ -45,6 +64,11 @@ class SettingsController(QObject):
         self._installing_for = ""  # what it is downloaded for: a setting, or "engine"
         self._progress = -1.0  # of the file being downloaded; -1 until the core reports it
         self._message = ""
+        self._summary_status: dict[str, bool] = {}  # which providers have a key saved
+        self._chatgpt_email = ""  # empty: not signed in to ChatGPT
+        self._chatgpt_models: list[dict[str, str]] = []
+        self._signing_in = False
+        self._cancelling = False  # the user gave up the sign-in: no error to show
         core.eventReceived.connect(self._on_event)
 
     @Property(list, notify=changed)  # type: ignore[arg-type]
@@ -144,6 +168,101 @@ class SettingsController(QObject):
     def queueOrders(self) -> list[dict[str, str]]:
         return QUEUE_ORDER_LABELS
 
+    @Property(list, constant=True)  # type: ignore[arg-type]
+    def summaryProviders(self) -> list[dict[str, str]]:
+        return SUMMARY_PROVIDERS
+
+    @Property(dict, constant=True)  # type: ignore[arg-type]
+    def defaultModels(self) -> dict[str, str]:
+        """The model each provider uses when none is typed in."""
+        return DEFAULT_MODELS
+
+    @Property(dict, notify=changed)  # type: ignore[arg-type]
+    def summaryStatus(self) -> dict[str, bool]:
+        """Which providers have an API key saved; the keys themselves stay in the core."""
+        return self._summary_status
+
+    @Property(str, notify=changed)  # type: ignore[arg-type]
+    def chatgptEmail(self) -> str:
+        """The ChatGPT account signed in; empty if none."""
+        return self._chatgpt_email
+
+    @Property(list, notify=changed)  # type: ignore[arg-type]
+    def chatgptModels(self) -> list[dict[str, str]]:
+        """The models of the ChatGPT account, after the choice of the first one available."""
+        return [{"name": "", "label": "First available"}, *self._chatgpt_models]
+
+    @Property(bool, notify=changed)  # type: ignore[arg-type]
+    def signingIn(self) -> bool:
+        """Whether a ChatGPT sign-in is waiting for the browser."""
+        return self._signing_in
+
+    @Slot()
+    def signInChatGpt(self) -> None:
+        self._signing_in, self._message = True, ""
+        self.changed.emit()
+        self._core.call("chatgpt.sign_in", {}, self._on_signed_in)
+
+    @Slot()
+    def cancelSignIn(self) -> None:
+        self._cancelling = True
+        self._core.call("chatgpt.cancel_sign_in", {}, lambda reply: None)
+
+    def _on_signed_in(self, reply: dict[str, Any]) -> None:
+        self._signing_in = False
+        self._message = "" if reply["ok"] or self._cancelling else reply["error"]
+        self._cancelling = False
+        if reply["ok"]:
+            self._chatgpt_email = reply["result"]["email"]
+            self._core.call("chatgpt.models", {}, self._on_chatgpt_models)
+        self._core.call("summary.status", {}, self._on_summary_status)
+        self._core.call("chatgpt.account", {}, self._on_chatgpt_account)
+        self.changed.emit()
+
+    @Slot()
+    def signOutChatGpt(self) -> None:
+        self._core.call("chatgpt.sign_out", {}, self._on_signed_out)
+
+    def _on_signed_out(self, reply: dict[str, Any]) -> None:
+        self._chatgpt_email, self._chatgpt_models = "", []
+        self._message = ""
+        if not reply["ok"]:
+            self._message = reply["error"]
+        elif not reply["result"]["revoked"]:
+            self._message = (
+                "Signed out here, but OpenAI did not confirm it. "
+                "You can also disconnect the app in ChatGPT's settings."
+            )
+        self._core.call("summary.status", {}, self._on_summary_status)
+        self.changed.emit()
+
+    def _on_chatgpt_account(self, reply: dict[str, Any]) -> None:
+        if reply["ok"] and reply["result"]["email"]:
+            self._chatgpt_email = reply["result"]["email"]
+            self._core.call("chatgpt.models", {}, self._on_chatgpt_models)
+            self.changed.emit()
+
+    def _on_chatgpt_models(self, reply: dict[str, Any]) -> None:
+        if reply["ok"]:
+            self._chatgpt_models = reply["result"]
+            self.changed.emit()
+
+    @Slot(str, result=str)
+    def providerName(self, provider: str) -> str:
+        return PROVIDER_NAMES.get(provider, provider)
+
+    @Slot(str, result=str)
+    def consentText(self, provider: str) -> str:
+        """What the user must accept before a transcript is sent to ``provider``."""
+        return (
+            f"The text of this transcript (not the audio) will be sent to "
+            f"{self.providerName(provider)} to make the summary, and its terms of use and "
+            "privacy policy apply to it. Make sure the lecturer allowed the recording and that "
+            "your university's rules allow sharing it with this service."
+            f"{CONSENT_EXTRAS.get(provider, '')} Lecture Transcriber is not affiliated with "
+            "OpenAI, Anthropic or Google. Continue?"
+        )
+
     @Property(list, notify=changed)  # type: ignore[arg-type]
     def detectedDevices(self) -> list[dict[str, str]]:
         """The GPUs found, each with its name and kind; empty if none or not known yet."""
@@ -197,11 +316,38 @@ class SettingsController(QObject):
         self._core.call("models.list", {}, self._on_models)
         self._core.call("engines.list", {}, self._on_engines)
         self._core.call("devices.gpus", {}, self._on_gpus)
+        self._core.call("summary.status", {}, self._on_summary_status)
 
     @Slot(str, "QVariant")
     def choose(self, name: str, value: Any) -> None:
         """Save a setting; a microphone of ``None`` is the system default."""
         self._core.call("settings.set", {name: value}, self._on_values)
+
+    @Slot(str)
+    def chooseSummaryProvider(self, provider: str) -> None:
+        """Use ``provider`` for summaries; the model typed in for another one no longer applies."""
+        if provider != self._values.get("summary_provider"):
+            changes = {"summary_provider": provider, "summary_model": ""}
+            self._core.call("settings.set", changes, self._on_values)
+
+    @Slot(str, str)
+    def saveKey(self, provider: str, key: str) -> None:
+        """Keep the API key of ``provider`` in the system keyring."""
+        self._core.call("summary.set_key", {"provider": provider, "key": key}, self._on_key_changed)
+
+    @Slot(str)
+    def clearKey(self, provider: str) -> None:
+        self._core.call("summary.clear_key", {"provider": provider}, self._on_key_changed)
+
+    def _on_key_changed(self, reply: dict[str, Any]) -> None:
+        self._message = "" if reply["ok"] else reply["error"]
+        self._core.call("summary.status", {}, self._on_summary_status)
+        self.changed.emit()
+
+    def _on_summary_status(self, reply: dict[str, Any]) -> None:
+        if reply["ok"]:
+            self._summary_status = reply["result"]
+            self.changed.emit()
 
     @Slot(str)
     def chooseModel(self, model: str) -> None:
