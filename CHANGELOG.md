@@ -34,6 +34,7 @@ All notable changes to Lecture Transcriber are written here, newest version firs
 - Settings > Appearance > Touchpad scroll speed (Slow, Normal, Fast, Very fast): how many times as far as the fingers move the lists scroll. It is saved as `scroll_speed` in `settings.json` and the daemon's `settings.set` accepts it. Setting `LECTURE_TRANSCRIBER_DEBUG_WHEEL` prints every wheel and touchpad event, to tune it.
 - Right-clicking empty space on Home, Recordings or Queue offers "Open recordings folder"; Home has an "Open folder" button and the transcript has "Show in folder", which shows the folder of that recording.
 - The right-click menu of a recording also works on the recordings in the queue and in "To transcribe". The daemon's `queue` events and `queue.list` also give each recording's `subject` id.
+- Home lists the latest 5 transcriptions that finished under the queue ("Recent transcriptions"), with the same click and right-click menu as in the Queue page, and "All recordings" leads to the Recordings page. Home scrolls when it does not fit.
 
 ### Changed
 - The extra engines (OpenVINO) moved from Settings to the Models page.

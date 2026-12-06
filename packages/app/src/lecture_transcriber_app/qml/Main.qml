@@ -73,6 +73,7 @@ ApplicationWindow {
         HomePage {
             onOpened: (recordingId, start) => window.openRecording(recordingId, start)
             onQueueRequested: window.show("queue")
+            onRecordingsRequested: window.show("recordings")
         }
     }
     Component {

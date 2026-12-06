@@ -348,53 +348,11 @@ Page {
                     objectName: "history"
                     model: history
 
-                    delegate: ItemDelegate {
-                        id: pastRow
-                        objectName: "historyRow"
-                        required property var model
-                        Layout.fillWidth: true
-                        leftPadding: Theme.spaceLg
-                        rightPadding: Theme.spaceLg
-                        topPadding: Theme.spaceMd
-                        bottomPadding: Theme.spaceMd
-                        onClicked: page.opened(model.id, -1)
-
-                        TapHandler {
-                            acceptedButtons: Qt.RightButton
-                            gesturePolicy: TapHandler.WithinBounds
-                            onTapped: recordingMenu.show(pastRow.model.id, pastRow.model.title,
-                                pastRow.model.status, pastRow.model.subjectId)
-                        }
-
-                        background: Rectangle {
-                            radius: Theme.radiusMd
-                            color: pastRow.hovered ? Theme.bgSurfaceHover : Theme.bgApp
-                            border.color: Theme.borderDefault
-                        }
-                        contentItem: RowLayout {
-                            spacing: Theme.spaceLg
-
-                            Rectangle {
-                                Layout.preferredWidth: 4
-                                Layout.preferredHeight: 36
-                                radius: 2
-                                color: pastRow.model.subjectColor !== "" ? pastRow.model.subjectColor : Theme.borderStrong
-                            }
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: Theme.spaceXs
-
-                                AppText {
-                                    Layout.fillWidth: true
-                                    role: "bodyStrong"
-                                    text: pastRow.model.title
-                                    elide: Text.ElideRight
-                                }
-                                RecordingDetails {
-                                    recording: pastRow.model
-                                }
-                            }
-                        }
+                    delegate: HistoryRow {
+                        recording: model
+                        onOpened: recordingId => page.opened(recordingId, -1)
+                        onMenuRequested: (recordingId, title, status, subjectId) =>
+                            recordingMenu.show(recordingId, title, status, subjectId)
                     }
                 }
             }
