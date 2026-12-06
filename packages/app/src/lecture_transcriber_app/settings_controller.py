@@ -7,7 +7,7 @@ from PySide6.QtCore import Property, QObject, Signal, Slot
 from lecture_transcriber_app.core_client import CoreClient
 
 _MEGABYTE = 1024 * 1024
-LANGUAGES = ["auto", "en", "es", "fr", "de", "it", "pt"]
+LANGUAGES = ["auto", "en", "es", "es+en", "fr", "de", "it", "pt"]
 QUEUE_ORDER_LABELS = [
     {"name": "oldest_first", "label": "Oldest first"},
     {"name": "newest_first", "label": "Newest first"},

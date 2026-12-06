@@ -224,6 +224,28 @@ def test_a_streaming_live_model_gives_the_live_text_without_whisper(
     assert not (tmp_path / "count").exists()  # whisper-server was not asked for live text
 
 
+def test_a_mixed_language_and_the_vocabulary_belong_to_the_recording(
+    streaming_harness: Harness, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("lecture_transcriber_core.daemon.StreamingRecognizer", FakeRecognizer)
+    monkeypatch.setattr(FakeRecognizer, "created", [])
+    streaming_harness.call(
+        "settings.set",
+        model="small",
+        live_model="stream",
+        language="es+en",
+        vocabulary="overfitting",
+        device="cpu",
+    )
+    recording_id = streaming_harness.call("record.start")["result"]["id"]
+    streaming_harness.call("settings.set", language="fr", vocabulary="")  # later changes
+    streaming_harness.call("record.stop")
+
+    meta = streaming_harness.call("recording.get", id=recording_id)["result"]["meta"]
+    assert (meta["language"], meta["vocabulary"]) == ("es+en", "overfitting")
+    assert FakeRecognizer.created == [(tmp_path / "models" / "stream", "auto")]
+
+
 def test_a_streaming_live_model_that_is_not_installed_falls_back_to_whisper(
     streaming_harness: Harness, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -544,7 +566,9 @@ def test_a_waiting_recording_can_be_left_out_of_the_queue_and_queued_again(
 ) -> None:
     gate = threading.Event()
 
-    def slow_final_pass(recording: Recording, make: Any, language: str, emit: Any) -> None:
+    def slow_final_pass(
+        recording: Recording, make: Any, language: str, emit: Any, vocabulary: str
+    ) -> None:
         gate.wait(10)
         recording.meta.status = "done"
         recording.save_meta()
@@ -586,7 +610,9 @@ def test_the_queue_order_setting_decides_where_new_recordings_go_at_once(
 ) -> None:
     gate = threading.Event()
 
-    def slow_final_pass(recording: Recording, make: Any, language: str, emit: Any) -> None:
+    def slow_final_pass(
+        recording: Recording, make: Any, language: str, emit: Any, vocabulary: str
+    ) -> None:
         gate.wait(10)
         recording.meta.status = "done"
         recording.save_meta()
@@ -632,7 +658,9 @@ def test_a_recording_left_out_of_the_queue_stays_out_when_the_daemon_restarts(
 def _hold_final_passes(monkeypatch: pytest.MonkeyPatch) -> threading.Event:
     gate = threading.Event()
 
-    def slow_final_pass(recording: Recording, make: Any, language: str, emit: Any) -> None:
+    def slow_final_pass(
+        recording: Recording, make: Any, language: str, emit: Any, vocabulary: str
+    ) -> None:
         gate.wait(10)
         recording.meta.status = "done"
         recording.save_meta()

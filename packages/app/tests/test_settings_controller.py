@@ -94,6 +94,12 @@ def test_load_reads_settings_microphones_and_models(qt_app: QGuiApplication) -> 
     core.shutdown()
 
 
+def test_the_mixed_spanish_and_english_language_is_offered(qt_app: QGuiApplication) -> None:
+    core, settings = started()
+    assert "es+en" in cast(list[str], settings.languages)
+    core.shutdown()
+
+
 def test_a_streaming_model_is_offered_for_the_live_text_only(qt_app: QGuiApplication) -> None:
     core, settings = started()
     wait_until(lambda: len(models(settings)) == 2)

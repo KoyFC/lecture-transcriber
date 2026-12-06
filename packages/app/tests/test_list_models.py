@@ -8,7 +8,7 @@ from typing import Any, cast
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PySide6.QtCore import QCoreApplication, QUrl
+from PySide6.QtCore import QCoreApplication, QMetaObject, QObject, QUrl
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine, QQmlComponent
 from PySide6.QtQuickControls2 import QQuickStyle
@@ -136,6 +136,46 @@ def test_every_page_loads_without_qml_warnings(qt_app: QGuiApplication, page: st
     QCoreApplication.processEvents()
     assert item is not None, component.errorString()
     assert warnings == []
+
+
+def test_the_vocabulary_typed_in_the_settings_is_saved(qt_app: QGuiApplication) -> None:
+    QQuickStyle.setStyle("Basic")
+    script = (
+        "import sys, json\n"
+        "values = {'language': 'es+en', 'vocabulary': 'dataset'}\n"
+        "for line in sys.stdin:\n"
+        "    r = json.loads(line)\n"
+        "    if r['cmd'] == 'settings.set':\n"
+        "        values.update(r['args'])\n"
+        "    result = values if r['cmd'].startswith('settings.') else []\n"
+        "    if r['cmd'] == 'queue.list':\n"
+        "        result = {'items': [], 'done': [], 'pending': []}\n"
+        "    if r['cmd'] == 'setup.status':\n"
+        "        result = {'engine_installed': True, 'model_installed': True, 'settings': values}\n"
+        "    print(json.dumps({'id': r['id'], 'ok': True, 'result': result}), flush=True)\n"
+    )
+    core = CoreClient([sys.executable, "-c", script])
+    objects = context_objects(core)
+    engine = QQmlApplicationEngine()
+    for name, value in objects.items():
+        engine.rootContext().setContextProperty(name, value)
+    component = QQmlComponent(
+        engine, QUrl.fromLocalFile(str(MAIN_QML.parent / "pages" / "SettingsPage.qml"))
+    )
+    page = component.create()
+    assert page is not None, component.errorString()
+    core.start()
+    settings = cast(Any, objects["settings"])
+    settings.load()
+    field = page.findChild(QObject, "vocabulary")
+    assert field is not None
+    wait_until(lambda: field.property("text") == "dataset")  # what was saved is shown
+
+    field.setProperty("text", "overfitting, dataset")
+    QMetaObject.invokeMethod(field, "editingFinished")
+
+    wait_until(lambda: settings.values.get("vocabulary") == "overfitting, dataset")
+    core.shutdown()
 
 
 def test_the_subject_of_the_open_recording_can_be_changed(qt_app: QGuiApplication) -> None:

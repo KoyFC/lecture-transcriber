@@ -34,6 +34,8 @@ _SILENCE_DB = -90.0
 LIVE_MIN_S = 4.0  # the first live text appears after 4 to 8 s of speech
 LIVE_MAX_S = 8.0
 MERGE_MAX_S = 30.0  # a slow engine gets chunks joined up to this length, like the final pass
+MIXED_MIN_S = 5.0  # in a mixed language the final pass cuts shorter, so that a change of
+MIXED_MAX_S = 15.0  # language at a pause gets its own detection
 
 
 def read_samples(wav_path: Path, chunk: Chunk) -> Samples:
@@ -99,6 +101,7 @@ class LiveRecording:
         language: str,
         on_event: EventCallback,
         make_recognizer: Callable[[], StreamingRecognizer] | None = None,
+        vocabulary: str = "",
     ) -> None:
         self._source = source
         self._recording = recording
@@ -107,7 +110,7 @@ class LiveRecording:
             make_engine, lambda state: on_event({"event": "engine", "state": state})
         )
         options = InferenceOptions(language, vad=True)
-        self._transcriber = ChunkTranscriber(self._supervisor, options)
+        self._transcriber = ChunkTranscriber(self._supervisor, options, vocabulary)
         self._chunks: queue.Queue[Chunk | None] = queue.Queue()
         self._blocks: queue.Queue[Samples | None] = queue.Queue()  # for the streaming recognizer
         self._make_recognizer = make_recognizer
@@ -240,8 +243,7 @@ class LiveRecording:
         self._on_event({"event": "engine", "state": "unavailable", "detail": str(exc)})
 
 
-def _chunks_of(wav_path: Path) -> Iterator[Chunk]:
-    chunker = Chunker()
+def _chunks_of(wav_path: Path, chunker: Chunker) -> Iterator[Chunk]:
     with wave.open(str(wav_path)) as wav:
         while block := wav.readframes(BLOCK_SAMPLES):
             yield from chunker.push(np.frombuffer(block, dtype=np.int16))
@@ -254,6 +256,7 @@ def final_pass(
     make_engine: Callable[[], EngineProcess],
     language: str,
     on_event: EventCallback,
+    vocabulary: str = "",
 ) -> None:
     """Transcribe the whole recording again, more carefully than the live pass could.
 
@@ -265,11 +268,12 @@ def final_pass(
         make_engine, lambda state: on_event({"event": "engine", "state": state})
     )
     options = InferenceOptions(language, vad=True, beam_size=5, temperature_inc=0.2)
-    transcriber = ChunkTranscriber(supervisor, options)
+    transcriber = ChunkTranscriber(supervisor, options, vocabulary)
+    chunker = Chunker(min_s=MIXED_MIN_S, max_s=MIXED_MAX_S) if "+" in language else Chunker()
     meta = recording.meta
     segments: list[Segment] = []
     try:
-        for chunk in _chunks_of(recording.wav_path):
+        for chunk in _chunks_of(recording.wav_path, chunker):
             audio = read_samples(recording.wav_path, chunk)
             for segment in transcriber.transcribe(audio, chunk.start / SAMPLE_RATE):
                 segments.append(segment)

@@ -18,6 +18,7 @@ from lecture_transcriber_core.engine.process import EngineProcess
 from lecture_transcriber_core.recorder import (
     LIVE_MAX_S,
     MERGE_MAX_S,
+    MIXED_MAX_S,
     LiveRecording,
     final_pass,
     level_db,
@@ -244,6 +245,39 @@ def test_final_pass_saves_the_transcript_and_marks_the_recording_done(
     progress = [e for e in events if e["event"] == "progress"]
     assert progress[-1]["done"] == progress[-1]["total"] == SECONDS
     assert all(e["final"] for e in events if e["event"] == "segment")
+
+
+def test_final_pass_cuts_shorter_chunks_in_a_mixed_language(
+    tmp_path: Path, audio_file: Path
+) -> None:
+    def chunk_lengths(language: str) -> list[float]:
+        (tmp_path / language).mkdir()
+        recording, _ = _record(tmp_path / language, audio_file)
+        events: list[dict[str, Any]] = []
+        engine = partial(EngineProcess, FAKE_SERVER, tmp_path / "m.bin")
+        final_pass(recording, engine, language, events.append)
+        ends = [0.0, *(e["done"] for e in events if e["event"] == "progress")]
+        return [end - start for start, end in pairwise(ends)]
+
+    single, mixed = chunk_lengths("en"), chunk_lengths("es+en")
+
+    assert max(single) > MIXED_MAX_S
+    assert max(mixed) <= MIXED_MAX_S
+    assert len(mixed) > len(single)
+
+
+def test_final_pass_gives_the_vocabulary_to_the_engine(
+    tmp_path: Path, audio_file: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    recording, _ = _record(tmp_path, audio_file)
+    log = tmp_path / "requests.jsonl"
+    monkeypatch.setenv("FAKE_REQUEST_LOG", str(log))
+
+    engine = partial(EngineProcess, FAKE_SERVER, tmp_path / "m.bin")
+    final_pass(recording, engine, "en", print, vocabulary="overfitting")
+
+    prompts = [json.loads(line).get("prompt", "") for line in log.read_text().splitlines()]
+    assert prompts[0] == "overfitting"
 
 
 def test_final_pass_marks_the_recording_failed_when_the_engine_is_dead(

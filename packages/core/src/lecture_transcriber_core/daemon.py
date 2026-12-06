@@ -370,7 +370,8 @@ class Daemon:
         ):
             return None
         folder = self._models.path_of(self._models.spec(live_model)).parent
-        return partial(StreamingRecognizer, folder, self._settings.language)
+        language = self._settings.language
+        return partial(StreamingRecognizer, folder, "auto" if language == "es+en" else language)
 
     def _new_recording(
         self, title: str, source: str, launch: EngineLaunch, subject: str | None
@@ -378,11 +379,8 @@ class Daemon:
         recording = self._recordings.create(title, source)
         meta = recording.meta
         meta.subject = subject
-        meta.language, meta.model, meta.device = (
-            self._settings.language,
-            self._settings.model or "",
-            launch.description,
-        )
+        meta.language, meta.vocabulary = self._settings.language, self._settings.vocabulary
+        meta.model, meta.device = self._settings.model or "", launch.description
         recording.save_meta()
         self._index.update(recording)
         self._busy[meta.id] = recording
@@ -406,6 +404,7 @@ class Daemon:
             self._settings.language,
             self._emit,
             self._streaming_recognizer(),
+            self._settings.vocabulary,
         )
         live.start()
         self._live, self._live_recording = live, recording
@@ -515,7 +514,7 @@ class Daemon:
             try:
                 prepare()
                 self._status(recording, "transcribing")
-                final_pass(recording, launch().make, meta.language, self._emit)
+                final_pass(recording, launch().make, meta.language, self._emit, meta.vocabulary)
             except Exception as exc:
                 meta.status, meta.error = "failed", str(exc)
                 recording.save_meta()

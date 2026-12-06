@@ -1,3 +1,4 @@
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -127,3 +128,92 @@ def test_audio_shorter_than_a_second_is_padded() -> None:
     supervisor = _RecordingSupervisor()
     ChunkTranscriber(supervisor, OPTIONS).transcribe(np.ones(SAMPLE_RATE // 2, dtype=np.int16), 0.0)
     assert len(supervisor.sent[0]) == HEADER_SIZE + int(1.1 * SAMPLE_RATE) * 2
+
+
+def _requests(log: Path) -> list[dict[str, str]]:
+    return [json.loads(line) for line in log.read_text().splitlines()]
+
+
+MIXED = InferenceOptions("es+en", vad=True)
+
+
+def _transcribe_once(supervisor: EngineSupervisor, options: InferenceOptions) -> None:
+    try:
+        ChunkTranscriber(supervisor, options).transcribe(CHUNK, 0.0)
+    finally:
+        supervisor.close()
+
+
+def test_a_mixed_language_asks_the_engine_to_detect_it_and_rate_each_language(
+    supervisor: EngineSupervisor, requests_log: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FAKE_LANGUAGE_PROBABILITIES", '{"en": 0.9, "es": 0.1}')
+    _transcribe_once(supervisor, MIXED)
+
+    (request,) = _requests(requests_log)
+    assert (request["language"], request["no_language_probabilities"]) == ("auto", "false")
+
+
+def test_a_single_language_is_sent_as_it_is(
+    supervisor: EngineSupervisor, requests_log: Path
+) -> None:
+    _transcribe_once(supervisor, OPTIONS)
+
+    (request,) = _requests(requests_log)
+    assert (request["language"], request["no_language_probabilities"]) == ("en", "true")
+
+
+def test_a_phrase_in_either_language_of_a_mixed_setting_is_kept_as_heard(
+    supervisor: EngineSupervisor, requests_log: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FAKE_LANGUAGE_PROBABILITIES", '{"en": 0.2, "es": 0.7, "gl": 0.1}')
+    _transcribe_once(supervisor, MIXED)
+
+    assert len(_requests(requests_log)) == 1
+
+
+def test_another_language_heard_in_a_mixed_setting_is_asked_again_in_the_likelier_one(
+    supervisor: EngineSupervisor, requests_log: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FAKE_LANGUAGE_PROBABILITIES", '{"gl": 0.6, "en": 0.3, "es": 0.1}')
+    _transcribe_once(supervisor, MIXED)
+
+    assert [r["language"] for r in _requests(requests_log)] == ["auto", "en"]
+
+
+def test_a_mixed_setting_without_probabilities_keeps_what_the_engine_said(
+    supervisor: EngineSupervisor, requests_log: Path
+) -> None:
+    _transcribe_once(supervisor, MIXED)
+
+    assert len(_requests(requests_log)) == 1
+
+
+def test_the_vocabulary_starts_the_prompt_and_the_text_so_far_follows(
+    supervisor: EngineSupervisor, requests_log: Path
+) -> None:
+    transcriber = ChunkTranscriber(supervisor, OPTIONS, vocabulary="overfitting, dataset")
+    try:
+        transcriber.transcribe(CHUNK, 0.0)
+        transcriber.transcribe(CHUNK, 30.0)
+    finally:
+        supervisor.close()
+    assert _prompts(requests_log) == ["overfitting, dataset", "overfitting, dataset Hello world."]
+
+
+def test_the_vocabulary_leaves_room_for_the_text_so_far_within_the_prompt_limit(
+    supervisor: EngineSupervisor, requests_log: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    text = " ".join(hashlib.sha256(str(i).encode()).hexdigest()[:6] for i in range(120))
+    monkeypatch.setenv("FAKE_TEXT", text)  # varied, so that it is not taken for a loop
+    vocabulary = " ".join(f"t{i:03d}" for i in range(50))  # 299 characters, the most allowed
+    transcriber = ChunkTranscriber(supervisor, OPTIONS, vocabulary=vocabulary)
+    try:
+        transcriber.transcribe(CHUNK, 0.0)
+        transcriber.transcribe(CHUNK, 30.0)
+    finally:
+        supervisor.close()
+    prompt = _prompts(requests_log)[1]
+    assert prompt.startswith(vocabulary + " ")
+    assert prompt.endswith(text[-30:])  # the end of the text so far, cut to what fits
+    assert len(prompt) <= 600

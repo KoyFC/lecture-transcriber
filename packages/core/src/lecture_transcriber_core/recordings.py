@@ -44,6 +44,7 @@ class RecordingMeta:
     status: str = "recording"
     duration_s: float = 0.0
     language: str = ""
+    vocabulary: str = ""
     model: str = ""
     device: str = ""
     gaps: list[tuple[float, float]] = field(default_factory=list[tuple[float, float]])

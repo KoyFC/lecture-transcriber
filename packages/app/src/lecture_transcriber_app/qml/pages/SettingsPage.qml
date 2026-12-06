@@ -84,11 +84,23 @@ Page {
 
                 SettingRow {
                     label: "Language"
-                    description: "Language of your lectures"
+                    description: "Language of your lectures. Choose es+en when they mix Spanish and English"
                     Select {
                         model: settings.languages
                         currentIndex: Math.max(0, model.indexOf(settings.values.language))
                         onActivated: index => settings.choose("language", model[index])
+                    }
+                }
+                SettingRow {
+                    label: "Vocabulary"
+                    description: "Words the transcript should keep as written, such as technical terms in another language, separated by commas"
+                    AppTextField {
+                        objectName: "vocabulary"
+                        width: 320
+                        maximumLength: 300
+                        placeholderText: "overfitting, dataset"
+                        text: settings.values.vocabulary || ""
+                        onEditingFinished: if (text !== (settings.values.vocabulary || "")) settings.choose("vocabulary", text)
                     }
                 }
                 SettingRow {

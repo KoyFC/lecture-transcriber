@@ -1,6 +1,6 @@
 """HTTP client for whisper-server's /inference endpoint."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from http import HTTPStatus
 from pathlib import Path
 from typing import BinaryIO
@@ -22,13 +22,17 @@ class Transcript:
     text: str
     language: str
     segments: list[Segment]
+    language_probabilities: dict[str, float] = field(default_factory=dict[str, float])
+    """The chance of each language code, when the engine was asked for them (else empty)."""
 
 
 @dataclass(frozen=True, slots=True)
 class InferenceOptions:
     """How one piece of audio is transcribed.
 
-    ``language`` is a code such as "en", or "auto". ``prompt`` is text the model continues from.
+    ``language`` is a code such as "en", "auto", or codes joined with "+" ("es+en") for a lecture
+    that mixes them: the engine detects the language and the caller chooses between those codes
+    (see ``candidates``). ``prompt`` is text the model continues from.
     ``vad`` skips the silences (the server needs a VAD model). ``beam_size`` and
     ``temperature_inc`` are only sent when set, otherwise the server's defaults apply.
     """
@@ -39,11 +43,17 @@ class InferenceOptions:
     beam_size: int | None = None
     temperature_inc: float | None = None
 
+    @property
+    def candidates(self) -> tuple[str, ...]:
+        """The languages of a mixed setting such as "es+en"; empty for a single language."""
+        return tuple(self.language.split("+")) if "+" in self.language else ()
+
     def form(self) -> dict[str, str]:
+        mixed = bool(self.candidates)
         fields = {
             "response_format": "verbose_json",
-            "language": self.language,
-            "no_language_probabilities": "true",  # skips a costly extra detection pass
+            "language": "auto" if mixed else self.language,
+            "no_language_probabilities": "false" if mixed else "true",  # else a costly extra pass
             "token_timestamps": "false",  # otherwise the server cuts segments in mid-word
         }
         if self.prompt:
@@ -89,4 +99,5 @@ def _post(
         text=body["text"].strip(),
         language=body["language"],
         segments=[Segment(s["start"], s["end"], s["text"].strip()) for s in body["segments"]],
+        language_probabilities=body.get("language_probabilities", {}),
     )
