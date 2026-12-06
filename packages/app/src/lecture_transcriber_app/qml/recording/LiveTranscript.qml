@@ -8,6 +8,7 @@ Flickable {
     id: view
     property alias text: label.text
     property int fontSize: Theme.fontHeading
+    property int alignment: Text.AlignLeft
 
     clip: true
     contentWidth: width
@@ -22,10 +23,13 @@ Flickable {
         id: label
         width: view.width
         wrapMode: Text.Wrap
+        horizontalAlignment: view.alignment
         font.pixelSize: view.fontSize
     }
     AppText {
         visible: label.text === ""
+        width: view.width
+        horizontalAlignment: view.alignment
         text: "Listening…"
         color: Theme.textTertiary
     }

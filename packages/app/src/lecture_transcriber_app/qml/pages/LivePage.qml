@@ -44,16 +44,17 @@ Page {
             Layout.fillHeight: true
             visible: recorder.recording
 
-            // A column of text in the middle of the card, not stuck to its left edge.
+            // A column of centered text in the middle of the card.
             LiveTranscript {
                 objectName: "liveTranscript"
-                width: Math.min(parent.width - 2 * Theme.space2xl, 800)
+                width: Math.min(parent.width - 2 * Theme.space2xl, 720)
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.top: parent.top
                 anchors.bottom: parent.bottom
                 anchors.topMargin: Theme.spaceXl
                 anchors.bottomMargin: Theme.spaceXl
                 fontSize: Theme.fontTitle
+                alignment: Text.AlignHCenter
                 text: recorder.liveText
             }
         }

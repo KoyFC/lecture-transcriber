@@ -39,7 +39,7 @@ All notable changes to Lecture Transcriber are written here, newest version firs
 
 ### Changed
 - Home says "Loading recordings…" with a progress bar until the recordings have arrived, instead of "Record your first lecture".
-- The live text of the Live page is a column in the middle of its card, not stuck to the left edge.
+- The live text of the Live page is centered in its card.
 - The Up, Down and Remove buttons of the queue are icons with a tooltip, and more buttons have tooltips (the list and grid views, Open folder, Back, Show in folder and Export). Recordings, folders, the queue block and the sidebar entries show a hand cursor when the pointer is over them, and a long title shows whole in a tooltip. The Model and Live model drop-downs show the size of each model.
 - Enter confirms a dialog, as Esc cancels it.
 - The extra engines (OpenVINO) moved from Settings to the Models page.
