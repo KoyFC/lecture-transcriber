@@ -38,7 +38,8 @@ class SettingsController(QObject):
 
     @Property(list, notify=changed)  # type: ignore[arg-type]
     def models(self) -> list[dict[str, Any]]:
-        return self._models
+        """The models that can transcribe the final text (streaming ones only give live text)."""
+        return [m for m in self._models if m.get("kind") != "streaming"]
 
     @Property(list, notify=changed)  # type: ignore[arg-type]
     def liveModels(self) -> list[dict[str, Any]]:

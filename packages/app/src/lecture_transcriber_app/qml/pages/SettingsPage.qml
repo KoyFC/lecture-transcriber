@@ -112,7 +112,7 @@ Page {
                 }
                 SettingRow {
                     label: "Live model"
-                    description: "A smaller model for the text shown while recording, so it appears sooner. The final transcript uses the model above"
+                    description: "A smaller model for the text shown while recording, so it appears sooner. The streaming model shows words as they are spoken, in any language and in mixed lectures (about 680 MB to download), but its text is less exact. The final transcript always uses the model above"
                     RowLayout {
                         Select {
                             visible: settings.installingFor !== "live_model"

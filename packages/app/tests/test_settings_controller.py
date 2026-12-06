@@ -43,6 +43,7 @@ for line in sys.stdin:
         result = [{'name': 'USB mic', 'default': False}]
     if r['cmd'] == 'models.list':
         result = [{'name': n, 'size': 1, 'installed': i} for n, i in installed.items()]
+        result.append({'name': 'stream', 'kind': 'streaming', 'size': 1, 'installed': False})
     send({'id': r['id'], 'ok': True, 'result': result})
 """
 
@@ -93,6 +94,15 @@ def test_load_reads_settings_microphones_and_models(qt_app: QGuiApplication) -> 
     core.shutdown()
 
 
+def test_a_streaming_model_is_offered_for_the_live_text_only(qt_app: QGuiApplication) -> None:
+    core, settings = started()
+    wait_until(lambda: len(models(settings)) == 2)
+    assert [m["name"] for m in models(settings)] == ["tiny", "small"]
+    live_models = cast(list[dict[str, Any]], settings.liveModels)
+    assert live_models[-1]["label"] == "stream (download)"
+    core.shutdown()
+
+
 def test_choosing_an_installed_model_saves_it(qt_app: QGuiApplication) -> None:
     core, settings = started()
     wait_until(lambda: len(models(settings)) == 2)
@@ -132,7 +142,7 @@ def test_the_live_model_is_optional_and_downloaded_when_missing(qt_app: QGuiAppl
     core, settings = started()
     wait_until(lambda: len(models(settings)) == 2)
     live_models = cast(list[dict[str, Any]], settings.liveModels)
-    assert [m["name"] for m in live_models] == ["", "tiny", "small"]
+    assert [m["name"] for m in live_models] == ["", "tiny", "small", "stream"]  # streaming too
     assert live_models[0]["label"] == "Same as model"
     settings.chooseLiveModel("small")
     assert str(settings.installing) == "small"

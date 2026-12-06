@@ -25,7 +25,8 @@ class RecorderController(QObject):
         self._recording_id = ""
         self._started_at = 0.0  # milliseconds since the epoch, 0 when not recording
         self._level = 0.0
-        self._live_text = ""
+        self._live_text = ""  # the phrases that are finished
+        self._partial = ""  # the phrase being spoken, which the recognizer may still change
         self._engine_state = ""
         self._progress = -1.0  # negative when no final pass is running
         self._message = ""
@@ -61,7 +62,7 @@ class RecorderController(QObject):
 
     @Property(str, notify=changed)  # type: ignore[arg-type]
     def liveText(self) -> str:
-        return self._live_text
+        return self._live_text + self._partial
 
     @Property(str, notify=changed)  # type: ignore[arg-type]
     def engineState(self) -> str:
@@ -97,7 +98,7 @@ class RecorderController(QObject):
         self._starting = False
         if reply["ok"]:
             self._recording_id = reply["result"]["id"]
-            self._recording, self._live_text, self._message = True, "", ""
+            self._recording, self._live_text, self._partial, self._message = True, "", "", ""
             self._started_at = time.time() * 1000
         else:
             self._message = reply["error"]
@@ -115,8 +116,12 @@ class RecorderController(QObject):
         match event["event"]:
             case "level" if self._recording:
                 self._level = min(1.0, max(0.0, 1 + event["db"] / _QUIET_DB))
+            case "partial" if event["id"] == self._recording_id:
+                text = event["text"].strip()
+                self._partial = text + " " if text else ""
             case "segment" if event["id"] == self._recording_id and not event["final"]:
                 self._live_text += event["text"].strip() + " "
+                self._partial = ""
             case "progress" if event["stage"] == "final" and event["id"] == self._recording_id:
                 self._progress = event["done"] / max(event["total"], 1.0)
             case "status" if event["id"] == self._recording_id:

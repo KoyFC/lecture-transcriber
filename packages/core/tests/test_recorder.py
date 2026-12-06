@@ -1,6 +1,7 @@
 import json
 import sys
 import wave
+from collections.abc import Callable
 from functools import partial
 from itertools import pairwise
 from pathlib import Path
@@ -11,6 +12,7 @@ import pytest
 
 from lecture_transcriber_core.audio import SAMPLE_RATE
 from lecture_transcriber_core.audio.capture import FileSource
+from lecture_transcriber_core.engine.client import Segment
 from lecture_transcriber_core.engine.errors import EngineUnavailableError
 from lecture_transcriber_core.engine.process import EngineProcess
 from lecture_transcriber_core.recorder import (
@@ -24,6 +26,7 @@ from lecture_transcriber_core.recorder import (
 )
 from lecture_transcriber_core.recordings import Recording, RecordingStore
 from lecture_transcriber_core.transcription.chunker import Chunk
+from lecture_transcriber_core.transcription.streaming import StreamingRecognizer
 
 FAKE_SERVER = [sys.executable, str(Path(__file__).with_name("fake_whisper_server.py"))]
 SECONDS = 65  # several live chunks, three of the final pass
@@ -41,7 +44,11 @@ def audio_file(tmp_path: Path) -> Path:
     return path
 
 
-def _record(tmp_path: Path, audio_file: Path) -> tuple[Recording, list[dict[str, Any]]]:
+def _record(
+    tmp_path: Path,
+    audio_file: Path,
+    make_recognizer: Callable[[], StreamingRecognizer] | None = None,
+) -> tuple[Recording, list[dict[str, Any]]]:
     events: list[dict[str, Any]] = []
     recording = RecordingStore(tmp_path / "recordings").create("Test", "mic")
     live = LiveRecording(
@@ -50,6 +57,7 @@ def _record(tmp_path: Path, audio_file: Path) -> tuple[Recording, list[dict[str,
         partial(EngineProcess, FAKE_SERVER, tmp_path / "model.bin"),
         "en",
         events.append,
+        make_recognizer,
     )
     live.start()
     live.wait()
@@ -88,6 +96,86 @@ def test_the_first_live_text_does_not_wait_for_a_long_chunk(
     recording, _ = _record(tmp_path, audio_file)
 
     assert _entries(recording)[0][1] <= LIVE_MAX_S
+
+
+PHRASE_BLOCKS = 30  # the fake recognizer ends a phrase every 3 s
+
+
+class FakeRecognizer:
+    """Hears one more word with every block and ends the phrase after ``PHRASE_BLOCKS``."""
+
+    def __init__(self, fail_at_block: int | None = None) -> None:
+        self._fail_at_block = fail_at_block
+        self._blocks = 0
+        self._phrase_blocks = 0
+
+    def push(self, block: Any) -> tuple[str, Segment | None]:
+        self._blocks += 1
+        if self._blocks == self._fail_at_block:
+            raise RuntimeError("model failed")
+        self._phrase_blocks += 1
+        if self._phrase_blocks < PHRASE_BLOCKS:
+            return "word " * self._phrase_blocks, None
+        return "", self._finished_phrase()
+
+    def finish(self) -> Segment | None:
+        return self._finished_phrase() if self._phrase_blocks else None
+
+    def _finished_phrase(self) -> Segment:
+        end = self._blocks / 10
+        start = end - self._phrase_blocks / 10
+        self._phrase_blocks = 0
+        return Segment(start, end, "A phrase.")
+
+
+def _fake_recognizer(**options: Any) -> Callable[[], StreamingRecognizer]:
+    return lambda: FakeRecognizer(**options)  # type: ignore[return-value]
+
+
+def test_a_streaming_recognizer_gives_the_live_text_and_keeps_the_audio(
+    tmp_path: Path, audio_file: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FAKE_COUNT_FILE", str(tmp_path / "count"))
+    recording, events = _record(tmp_path, audio_file, _fake_recognizer())
+
+    with wave.open(str(audio_file)) as expected, wave.open(str(recording.wav_path)) as saved:
+        assert saved.readframes(saved.getnframes()) == expected.readframes(expected.getnframes())
+    kinds = [event["event"] for event in events]
+    assert kinds.index("partial") < kinds.index("segment")
+    partials = [e["text"] for e in events if e["event"] == "partial"]
+    assert partials[0] == "word "
+    assert "" in partials  # the text is cleared when a phrase ends
+    segments = [e for e in events if e["event"] == "segment"]
+    assert all(not e["final"] and e["text"] == "A phrase." for e in segments)
+    assert len(segments) == SECONDS * 10 // PHRASE_BLOCKS + 1  # the last phrase ends with the audio
+    assert [(s.start, s.end) for s in recording.live_segments()] == [
+        (e["start"], e["end"]) for e in segments
+    ]
+    assert not (tmp_path / "count").exists()  # whisper-server was never asked
+
+
+def test_a_recognizer_that_cannot_start_leaves_the_recording_going(
+    tmp_path: Path, audio_file: Path
+) -> None:
+    def broken() -> StreamingRecognizer:
+        raise OSError("model files are missing")
+
+    recording, events = _record(tmp_path, audio_file, broken)
+
+    assert recording.meta.duration_s == SECONDS
+    assert recording.wav_path.stat().st_size == 44 + SECONDS * SAMPLE_RATE * 2
+    assert any(e.get("state") == "unavailable" for e in events)
+    assert not (recording.folder / "live.jsonl").exists()
+
+
+def test_a_recognizer_that_fails_midway_stops_the_live_text_but_not_the_recording(
+    tmp_path: Path, audio_file: Path
+) -> None:
+    recording, events = _record(tmp_path, audio_file, _fake_recognizer(fail_at_block=40))
+
+    assert recording.wav_path.stat().st_size == 44 + SECONDS * SAMPLE_RATE * 2
+    assert any(e.get("state") == "unavailable" for e in events)
+    assert len([e for e in events if e["event"] == "segment"]) == 1
 
 
 def test_merge_chunks_joins_consecutive_chunks_up_to_the_limit() -> None:

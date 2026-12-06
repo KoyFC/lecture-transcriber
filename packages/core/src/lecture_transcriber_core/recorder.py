@@ -24,6 +24,7 @@ from lecture_transcriber_core.engine.errors import EngineError
 from lecture_transcriber_core.engine.process import EngineProcess
 from lecture_transcriber_core.recordings import Recording
 from lecture_transcriber_core.transcription.chunker import Chunk, Chunker
+from lecture_transcriber_core.transcription.streaming import StreamingRecognizer
 from lecture_transcriber_core.transcription.transcriber import ChunkTranscriber, EngineSupervisor
 
 EventCallback = Callable[[dict[str, Any]], None]
@@ -84,6 +85,10 @@ class LiveRecording:
     ``make_engine`` creates the engine process (see ``EngineSupervisor``). If the engine cannot
     be kept running, the live transcription stops and an "unavailable" engine event is sent,
     but the recording goes on; the final pass transcribes everything afterwards.
+
+    With ``make_recognizer`` the live text comes from that streaming recognizer instead: it is
+    sent as "partial" events while a phrase is spoken and as a "segment" when the phrase ends,
+    and the engine is not used until the final pass.
     """
 
     def __init__(
@@ -93,6 +98,7 @@ class LiveRecording:
         make_engine: Callable[[], EngineProcess],
         language: str,
         on_event: EventCallback,
+        make_recognizer: Callable[[], StreamingRecognizer] | None = None,
     ) -> None:
         self._source = source
         self._recording = recording
@@ -103,10 +109,13 @@ class LiveRecording:
         options = InferenceOptions(language, vad=True)
         self._transcriber = ChunkTranscriber(self._supervisor, options)
         self._chunks: queue.Queue[Chunk | None] = queue.Queue()
+        self._blocks: queue.Queue[Samples | None] = queue.Queue()  # for the streaming recognizer
+        self._make_recognizer = make_recognizer
         self._abandon_backlog = threading.Event()
         self._samples = 0
         self._capture_thread = threading.Thread(target=self._capture, daemon=True)
-        self._live_thread = threading.Thread(target=self._transcribe_live, daemon=True)
+        live = self._stream_live if make_recognizer else self._transcribe_live
+        self._live_thread = threading.Thread(target=live, daemon=True)
 
     def start(self) -> None:
         self._capture_thread.start()
@@ -126,6 +135,7 @@ class LiveRecording:
         if not drain:
             self._abandon_backlog.set()
         self._chunks.put(None)
+        self._blocks.put(None)
         self._live_thread.join()
         self._supervisor.close()
         meta = self._recording.meta
@@ -146,6 +156,9 @@ class LiveRecording:
                 writer.append(block)
                 self._samples += len(block)
                 self._on_event({"event": "level", "db": level_db(block)})
+                if self._make_recognizer:
+                    self._blocks.put(block)
+                    continue
                 for chunk in chunker.push(block):
                     self._chunks.put(chunk)
             if tail := chunker.finish():
@@ -189,6 +202,42 @@ class LiveRecording:
             self._recording.append_live(start_s, end_s, segments)
             for segment in segments:
                 self._on_event(_segment_event(self._recording, segment, final=False))
+
+    def _stream_live(self) -> None:
+        assert self._make_recognizer is not None
+        recognizer: StreamingRecognizer | None = None
+        try:
+            self._on_event({"event": "engine", "state": "starting"})
+            recognizer = self._make_recognizer()
+            self._on_event({"event": "engine", "state": "ready"})
+        except Exception as exc:  # the recording goes on without live text
+            self._unavailable(exc)
+        shown = ""
+        while (block := self._blocks.get()) is not None:
+            if recognizer is None or self._abandon_backlog.is_set():
+                continue
+            try:
+                partial, segment = recognizer.push(block)
+            except Exception as exc:
+                recognizer = None
+                self._unavailable(exc)
+                continue
+            if segment:
+                self._commit(segment)
+            if partial != shown:
+                shown = partial
+                self._on_event({"event": "partial", "id": self._recording.meta.id, "text": partial})
+        if recognizer is None or self._abandon_backlog.is_set():
+            return
+        if segment := recognizer.finish():
+            self._commit(segment)
+
+    def _commit(self, segment: Segment) -> None:
+        self._recording.append_live(segment.start, segment.end, [segment])
+        self._on_event(_segment_event(self._recording, segment, final=False))
+
+    def _unavailable(self, exc: Exception) -> None:
+        self._on_event({"event": "engine", "state": "unavailable", "detail": str(exc)})
 
 
 def _chunks_of(wav_path: Path) -> Iterator[Chunk]:

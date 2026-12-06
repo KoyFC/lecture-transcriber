@@ -31,7 +31,7 @@ def test_bundled_catalog_entries_are_well_formed() -> None:
         assert "/resolve/" in spec.remote.url
         assert len(spec.remote.sha256) == 64
         assert spec.remote.size > 0
-        assert spec.filename.endswith(".bin")
+        assert spec.filename.endswith(".bin" if spec.kind == "whisper" else ".onnx")
         for remote in spec.openvino_encoder or ():
             assert "/OpenVINO/whisper-" in remote.url
             assert "/resolve/" in remote.url
@@ -39,6 +39,20 @@ def test_bundled_catalog_entries_are_well_formed() -> None:
             assert remote.size > 0
     assert catalog["small"].openvino_encoder is not None
     assert catalog[VAD_MODEL].openvino_encoder is None
+
+
+def test_the_streaming_model_is_a_folder_of_four_pinned_files() -> None:
+    spec = load_catalog()["nemotron-3.5-streaming"]
+    assert spec.kind == "streaming"
+    assert spec.filename == "nemotron-3.5-streaming/encoder.int8.onnx"
+    assert [name for name, _ in spec.extra_files] == [
+        "decoder.int8.onnx",
+        "joiner.int8.onnx",
+        "tokens.txt",
+    ]
+    for remote in (spec.remote, *(remote for _, remote in spec.extra_files)):
+        assert "/resolve/" in remote.url
+        assert len(remote.sha256) == 64
 
 
 def test_unknown_model_name(tmp_path: Path) -> None:
@@ -74,6 +88,39 @@ def test_the_openvino_encoder_is_installed_next_to_the_model(tmp_path: Path) -> 
     assert store.encoder_installed(spec)
     assert (tmp_path / "ggml-fake-encoder-openvino.xml").read_bytes() == PAYLOAD
     assert (tmp_path / "ggml-fake-encoder-openvino.bin").read_bytes() == PAYLOAD
+
+
+def streaming_spec(url: str) -> ModelSpec:
+    remote = fake_spec(url).remote
+    return ModelSpec(
+        "stream",
+        "stream/encoder.onnx",
+        remote,
+        kind="streaming",
+        extra_files=(("decoder.onnx", remote), ("tokens.txt", remote)),
+    )
+
+
+def test_a_streaming_model_installs_all_its_files_into_its_folder(tmp_path: Path) -> None:
+    with serve_bytes(PAYLOAD) as url:
+        spec = streaming_spec(url)
+        store = ModelStore(tmp_path, {"stream": spec}, Downloader())
+        assert not store.is_installed(spec)
+        path = store.ensure_installed("stream")
+    assert path == tmp_path / "stream" / "encoder.onnx"
+    assert store.is_installed(spec)
+    assert (tmp_path / "stream" / "decoder.onnx").read_bytes() == PAYLOAD
+    assert (tmp_path / "stream" / "tokens.txt").read_bytes() == PAYLOAD
+    assert store.size_of(spec) == 3 * len(PAYLOAD)
+
+
+def test_a_streaming_model_missing_a_file_is_not_installed(tmp_path: Path) -> None:
+    with serve_bytes(PAYLOAD) as url:
+        spec = streaming_spec(url)
+        store = ModelStore(tmp_path, {"stream": spec}, Downloader())
+        store.ensure_installed("stream")
+    (tmp_path / "stream" / "tokens.txt").write_bytes(b"corrupted")
+    assert not store.is_installed(spec)
 
 
 def test_a_model_without_an_encoder_has_nothing_to_install(tmp_path: Path) -> None:
