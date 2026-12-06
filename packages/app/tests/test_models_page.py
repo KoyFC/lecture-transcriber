@@ -89,6 +89,14 @@ class Window:
         return [item for item in self.named(name) if item.isVisible()]
 
     def click(self, item: QQuickItem) -> None:
+        """Click the item once it has stopped moving (the rows settle as the lists arrive)."""
+        place = item.mapToScene(item.boundingRect().center())
+        for _ in range(50):
+            QTest.qWait(50)
+            moved = item.mapToScene(item.boundingRect().center())
+            if moved == place:
+                break
+            place = moved
         point = item.mapToScene(item.boundingRect().center())
         center = QPoint(int(point.x()), int(point.y()))
         QTest.mouseClick(
