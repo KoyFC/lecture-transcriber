@@ -96,3 +96,12 @@ def test_a_recording_written_before_subjects_existed_has_none(tmp_path: Path) ->
     }
     (folder / "recording.json").write_text(json.dumps(old), encoding="utf-8")
     assert Recording(folder).meta.subject is None
+
+
+def test_a_summary_is_none_until_written_then_replaced_whole(tmp_path: Path) -> None:
+    recording = RecordingStore(tmp_path).create("Physics", "mic")
+    assert recording.summary() is None
+    recording.write_summary("# First")
+    recording.write_summary("# Second")
+    assert recording.summary() == "# Second"
+    assert not list(tmp_path.glob("*/*.tmp"))

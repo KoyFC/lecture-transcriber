@@ -1,8 +1,8 @@
 """The few settings the user can change, kept in one JSON file."""
 
 import json
-from dataclasses import asdict, dataclass, fields
-from typing import Any
+from dataclasses import asdict, dataclass, field, fields
+from typing import Any, cast
 
 from lecture_transcriber_core.engine.launch import DEVICES
 from lecture_transcriber_core.files import write_json_atomically
@@ -11,6 +11,7 @@ from lecture_transcriber_core.paths import data_dir
 APPEARANCES = ("system", "light", "dark")
 QUEUE_ORDERS = ("oldest_first", "newest_first")
 SCROLL_SPEEDS = ("slow", "normal", "fast", "very_fast")
+SUMMARY_PROVIDERS = ("none", "chatgpt", "anthropic", "gemini", "openai_compatible")
 MAX_VOCABULARY_CHARS = 300  # it shares Whisper's prompt with the text so far
 
 
@@ -38,6 +39,10 @@ class Settings:
     appearance: str = "system"  # one of APPEARANCES
     queue_order: str = "oldest_first"  # one of QUEUE_ORDERS: which waiting transcription runs next
     scroll_speed: str = "normal"  # one of SCROLL_SPEEDS: how far a touchpad moves the lists
+    summary_provider: str = "none"  # one of SUMMARY_PROVIDERS
+    summary_model: str = ""  # empty: the provider's default
+    summary_base_url: str = ""  # only for openai_compatible, such as http://localhost:11434/v1
+    summary_consent: list[str] = field(default_factory=list[str])  # providers the user accepted
 
     def update(self, changes: dict[str, Any]) -> None:
         """Apply ``changes``; raises ``ValueError`` for an unknown setting or a bad value."""
@@ -52,6 +57,16 @@ class Settings:
             raise ValueError(f"queue_order must be one of {', '.join(QUEUE_ORDERS)}")
         if changes.get("scroll_speed", self.scroll_speed) not in SCROLL_SPEEDS:
             raise ValueError(f"scroll_speed must be one of {', '.join(SCROLL_SPEEDS)}")
+        if changes.get("summary_provider", self.summary_provider) not in SUMMARY_PROVIDERS:
+            raise ValueError(f"summary_provider must be one of {', '.join(SUMMARY_PROVIDERS)}")
+        base_url = changes.get("summary_base_url", self.summary_base_url)
+        if base_url and not base_url.startswith(("http://", "https://")):
+            raise ValueError("summary_base_url must start with http:// or https://")
+        consent = changes.get("summary_consent", self.summary_consent)
+        if not isinstance(consent, list) or not set(cast(list[str], consent)) <= set(
+            SUMMARY_PROVIDERS
+        ):
+            raise ValueError("summary_consent must be a list of summary providers")
         if len(changes.get("vocabulary", self.vocabulary)) > MAX_VOCABULARY_CHARS:
             raise ValueError(f"vocabulary must have at most {MAX_VOCABULARY_CHARS} characters")
         for name, value in changes.items():

@@ -13,6 +13,7 @@ from typing import Any, ClassVar
 import numpy as np
 import pytest
 
+from fake_keyring import BrokenKeyring, FakeKeyring
 from lecture_transcriber_core.audio import SAMPLE_RATE
 from lecture_transcriber_core.audio.capture import FileSource
 from lecture_transcriber_core.daemon import Daemon
@@ -25,6 +26,7 @@ from lecture_transcriber_core.models import VAD_MODEL, ModelSpec, ModelStore
 from lecture_transcriber_core.paths import DATA_DIR_ENV
 from lecture_transcriber_core.recordings import Recording, RecordingStore
 from lecture_transcriber_core.remote_file import RemoteFile, sha256_of
+from lecture_transcriber_core.secrets_store import SecretStore
 from lecture_transcriber_core.settings import Settings
 from lecture_transcriber_core.subjects import DEFAULT_COLOR, SubjectStore
 
@@ -74,7 +76,13 @@ def audio_file(tmp_path: Path) -> Path:
 
 
 class Harness:
-    def __init__(self, tmp_path: Path, audio_file: Path, streaming: bool = False) -> None:
+    def __init__(
+        self,
+        tmp_path: Path,
+        audio_file: Path,
+        streaming: bool = False,
+        secrets: FakeKeyring | None = None,
+    ) -> None:
         self.messages: list[dict[str, Any]] = []
         folder = tmp_path / "models"
         folder.mkdir(exist_ok=True)
@@ -90,6 +98,7 @@ class Harness:
             command_for=lambda variant: [*FAKE_SERVER, f"--build-{variant}"],
             open_source=lambda _recording, _device: FileSource(audio_file, speed=1000),
             engine_store=EngineStore(tmp_path / "engines", {}, Downloader(), "linux"),
+            secrets=SecretStore(secrets or FakeKeyring()),
         )
 
     def call(self, cmd: str, **args: Any) -> dict[str, Any]:
@@ -793,3 +802,116 @@ def test_deleting_a_recording_removes_its_files_and_search_hits(
     assert harness.call("recordings.list")["result"] == []
     assert harness.call("search", query=word)["result"] == []
     assert not (harness.daemon._recordings._root / recording).exists()  # pyright: ignore[reportPrivateUsage]
+
+
+def _transcribed(harness: Harness, tmp_path: Path) -> str:
+    harness.call("settings.set", model="small", language="en", device="cpu")
+    recording_id = harness.call("import", path=str(tmp_path / "input.wav"))["result"]["id"]
+    harness.wait_for_status("done")
+    return recording_id
+
+
+def _choose_provider(harness: Harness, provider: str = "gemini") -> None:
+    harness.call("settings.set", summary_provider=provider, summary_consent=[provider])
+
+
+def test_a_summary_is_refused_until_a_provider_is_chosen_and_accepted(
+    harness: Harness, tmp_path: Path
+) -> None:
+    recording_id = _transcribed(harness, tmp_path)
+    assert "provider" in harness.call("summary.generate", id=recording_id)["error"]
+    harness.call("settings.set", summary_provider="gemini")
+    assert "Accept" in harness.call("summary.generate", id=recording_id)["error"]
+
+
+def test_a_summary_waits_for_the_final_transcript(harness: Harness, tmp_path: Path) -> None:
+    _choose_provider(harness)
+    recording = harness.daemon._recordings.create("Live", "mic")  # pyright: ignore[reportPrivateUsage]
+    reply = harness.call("summary.generate", id=recording.meta.id)
+    assert "final transcript" in reply["error"]
+
+
+def test_a_summary_is_written_next_to_the_transcript_and_reported(
+    harness: Harness, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    recording_id = _transcribed(harness, tmp_path)
+    _choose_provider(harness)
+    harness.call("summary.set_key", provider="gemini", key=" g-key ")
+    seen: list[tuple[str, ...]] = []
+
+    def fake(provider: str, model: str, base_url: str, secret: str | None, transcript: str) -> str:
+        seen.append((provider, model, base_url, secret or "", transcript[:1]))
+        return "# Summary"
+
+    monkeypatch.setattr("lecture_transcriber_core.daemon.summarize", fake)
+    reply = harness.call("summary.generate", id=recording_id)
+    assert reply["result"] == {"summary": "# Summary"}
+    assert seen == [("gemini", "", "", "g-key", "[")]
+    states = [
+        m["status"]
+        for m in harness.messages
+        if m.get("event") == "summary" and m["id"] == recording_id
+    ]
+    assert states == ["generating", "done"]
+    assert (tmp_path / "recordings" / recording_id / "summary.md").read_text() == "# Summary"
+    assert harness.call("recording.get", id=recording_id)["result"]["summary"] == "# Summary"
+
+
+def test_a_failed_summary_is_reported_and_keeps_the_old_one(
+    harness: Harness, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from lecture_transcriber_core.summary.providers import SummaryError
+
+    recording_id = _transcribed(harness, tmp_path)
+    _choose_provider(harness)
+    harness.daemon._recordings.get(recording_id).write_summary("old")  # pyright: ignore[reportPrivateUsage]
+
+    def fail(*_: object) -> str:
+        raise SummaryError("Gemini rejected the API key")
+
+    monkeypatch.setattr("lecture_transcriber_core.daemon.summarize", fail)
+    reply = harness.call("summary.generate", id=recording_id)
+    assert reply["ok"] is False
+    assert reply["error"] == "Gemini rejected the API key"
+    failed = harness.wait_for(lambda m: m.get("event") == "summary" and m["status"] == "failed")
+    assert failed["error"] == "Gemini rejected the API key"
+    assert harness.call("recording.get", id=recording_id)["result"]["summary"] == "old"
+    harness.call("summary.generate", id=recording_id)  # not stuck as "already being summarized"
+    assert "already" not in harness.call("summary.generate", id=recording_id)["error"]
+
+
+def test_keys_are_kept_without_ever_being_sent_back(harness: Harness, tmp_path: Path) -> None:
+    status = harness.call("summary.status")["result"]
+    assert status == {
+        "anthropic": False,
+        "gemini": False,
+        "openai_compatible": False,
+        "chatgpt": False,
+    }
+    reply = harness.call("summary.set_key", provider="anthropic", key="sk-secret")
+    assert reply["ok"] is True
+    status_reply = harness.call("summary.status")
+    assert status_reply["result"]["anthropic"] is True
+    assert "sk-secret" not in json.dumps(status_reply)
+    harness.call("settings.set", summary_provider="anthropic")  # writes settings.json
+    assert "sk-secret" not in (tmp_path / "data" / "settings.json").read_text()
+    harness.call("summary.clear_key", provider="anthropic")
+    assert harness.call("summary.status")["result"]["anthropic"] is False
+
+
+def test_a_blank_key_or_an_unknown_provider_is_refused(harness: Harness) -> None:
+    assert harness.call("summary.set_key", provider="gemini", key="  ")["ok"] is False
+    assert harness.call("summary.set_key", provider="chatgpt", key="x")["ok"] is False
+    assert harness.call("summary.clear_key", provider="bing")["ok"] is False
+
+
+def test_without_a_system_keyring_saving_a_key_explains_why(
+    tmp_path: Path, audio_file: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(DATA_DIR_ENV, str(tmp_path / "data"))
+    harness = Harness(tmp_path, audio_file, secrets=BrokenKeyring())
+    try:
+        assert "keyring" in harness.call("summary.set_key", provider="gemini", key="k")["error"]
+        assert harness.call("summary.status")["ok"] is True
+    finally:
+        harness.daemon.shutdown()
